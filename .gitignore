@@ -1,0 +1,9 @@
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+*_cache/
+*_files/
+
+# course handout from the instructor, not part of the replication package
+Final Project Description*.pdf
