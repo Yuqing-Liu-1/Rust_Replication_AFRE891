@@ -1,117 +1,137 @@
-# =============================================================================
-# nfxp.R -- Rust's (1987) nested fixed point (NFXP) maximum likelihood
+# nfxp.R
+# Rust (1987) nested fixed point (NFXP) estimator.
 #
-# Model: each month the manager keeps (i = 0) or replaces (i = 1) the engine.
-#   u(x, keep)    = -c(x)            c(x) = 0.001 * theta1 * (x - 1)
-#   u(x, replace) = -RC - c(1)       (replacement resets mileage to state 1)
-# plus i.i.d. type-I extreme value shocks. Mileage moves up by j = 0, 1, ...
-# bins with probability p[j + 1]; the top state n is absorbing.
+# Each month the manager keeps (i = 0) or replaces (i = 1) the engine:
+#   u(x, keep)    = -c(x),          c(x) = 0.001 * theta1 * (x - 1)
+#   u(x, replace) = -RC - c(1)      (mileage goes back to state 1)
+# plus extreme value shocks. If kept, mileage moves up j bins with prob p[j + 1].
 #
-# Inner loop : solve EV = T(EV) with successive approximations, then
-#              Newton-Kantorovich steps (Rust's "polyalgorithm", FFXP.G).
-# Outer loop : BHHH on the log-likelihood (maxLik package).
-# References : Rust's GAUSS code (CONTRACT.G, E.G, FFXP.G, EVAL.G) and the
-#              Python ports in ruspy and econirl.
-# =============================================================================
+# inner loop: solve EV = T(EV) (contraction steps, then Newton-Kantorovich)
+# outer loop: maximize the likelihood with BHHH (maxLik package)
+# Based on Rust's GAUSS code (CONTRACT.G, E.G, FFXP.G, EVAL.G).
 
-library(maxLik)
-
-# --- 1. Building blocks --------------------------------------------------------
+pacman::p_load(maxLik)
 
 ## ---- transition ----
-# n x n mileage transition matrix for "keep"; mass past state n piles up at n.
+# n x n transition matrix when the engine is kept.
+# The last state n is absorbing, so anything past n stays at n.
 transition_matrix <- function(p, n) {
   P <- matrix(0, n, n)
-  for (j in seq_along(p)) {
-    idx <- cbind(1:n, pmin(1:n + j - 1, n))
-    P[idx] <- P[idx] + p[j]
+  for (i in 1:n) {
+    for (j in 1:length(p)) {
+      col <- min(i + j - 1, n)
+      P[i, col] <- P[i, col] + p[j]
+    }
   }
-  P
+  return(P)
 }
 
 ## ---- bellman ----
-# Bellman operator T(EV) and the probability of keeping the engine.
+# Bellman operator T(EV), and the probability of keeping the engine
 bellman <- function(ev, cost, RC, beta, P) {
   v_keep <- -cost + beta * ev
   v_repl <- -RC - cost[1] + beta * ev[1]
-  m      <- pmax(v_keep, v_repl)                        # log-sum-exp, stable
+  # log-sum-exp: take out the max first so exp() does not blow up
+  m <- pmax(v_keep, v_repl)
   logsum <- m + log(exp(v_keep - m) + exp(v_repl - m))
-  list(ev = drop(P %*% logsum), p_keep = plogis(v_keep - v_repl))
+  ev_new <- as.vector(P %*% logsum)
+  p_keep <- 1 / (1 + exp(v_repl - v_keep))
+  return(list(ev = ev_new, p_keep = p_keep))
 }
 
 ## ---- solve-ev ----
-# Solve the fixed point EV = T(EV).
-solve_ev <- function(cost, RC, beta, P, ev = numeric(nrow(P)),
-                     tol = 1e-12, n_sa = 50, max_nk = 50) {
+# Solve the fixed point EV = T(EV)
+solve_ev <- function(cost, RC, beta, P, ev = rep(0, nrow(P)), tol = 1e-12) {
   n <- nrow(P)
-  if (beta == 0) return(bellman(ev, cost, RC, 0, P))
-  for (k in seq_len(n_sa)) ev <- bellman(ev, cost, RC, beta, P)$ev   # contraction steps
-  for (k in seq_len(max_nk)) {                                      # Newton-Kantorovich
-    b  <- bellman(ev, cost, RC, beta, P)
-    # Frechet derivative of T: beta * [P diag(p_keep) + (P (1 - p_keep)) e_1']
-    dT <- beta * sweep(P, 2, b$p_keep, "*")
-    dT[, 1] <- dT[, 1] + beta * drop(P %*% (1 - b$p_keep))
-    ev_new <- ev - solve(diag(n) - dT, ev - b$ev)
-    done   <- max(abs(ev_new - ev)) < tol
-    ev <- ev_new
-    if (done) break
+  if (beta == 0) {
+    return(bellman(ev, cost, RC, beta, P))   # myopic: nothing to solve
   }
-  c(bellman(ev, cost, RC, beta, P), list(ev_fp = ev))
+  # step 1: 50 contraction steps
+  for (k in 1:50) {
+    ev <- bellman(ev, cost, RC, beta, P)$ev
+  }
+  # step 2: Newton-Kantorovich steps, EV <- EV - (I - T')^(-1) (EV - T(EV))
+  for (k in 1:50) {
+    b <- bellman(ev, cost, RC, beta, P)
+    # derivative of T: beta * P * diag(p_keep), plus the replace part in column 1
+    dT <- beta * P %*% diag(b$p_keep)
+    dT[, 1] <- dT[, 1] + beta * as.vector(P %*% (1 - b$p_keep))
+    ev_new <- ev - solve(diag(n) - dT, ev - b$ev)
+    change <- max(abs(ev_new - ev))
+    ev <- ev_new
+    if (change < tol) break
+  }
+  out <- bellman(ev, cost, RC, beta, P)
+  out$ev_fp <- ev
+  return(out)
 }
-
-# --- 2. Likelihood --------------------------------------------------------------
 
 ## ---- loglik ----
-# Returns a function theta -> vector of per-observation log-likelihoods
-# (maxLik's BHHH method needs the per-observation contributions).
-#   full = FALSE : partial likelihood, theta = (RC, theta1), p held fixed
-#   full = TRUE  : full likelihood,    theta = (RC, theta1, p_0, ..., p_{J-2})
-make_loglik <- function(data, n, beta, p_fixed, full = FALSE) {
-  ev_cache <- numeric(n)                  # warm start across outer iterations
-  function(theta) {
-    p <- if (full) c(theta[-(1:2)], 1 - sum(theta[-(1:2)])) else p_fixed
-    if (any(p <= 0)) return(rep(NA_real_, nrow(data)))
-    cost <- 0.001 * theta[2] * (0:(n - 1))
-    sol  <- solve_ev(cost, theta[1], beta, transition_matrix(p, n), ev = ev_cache)
-    if (beta > 0) ev_cache <<- sol$ev_fp
-    pk <- sol$p_keep[data$x]
-    ll <- ifelse(data$d == 1, log(1 - pk), log(pk))
-    if (full) ll <- ll + log(p[data$dx + 1])
-    ll
+# Log-likelihood of every observation (BHHH in maxLik needs one value per obs).
+#   full = FALSE: partial likelihood, theta = (RC, theta1), p fixed at p_fixed
+#   full = TRUE : full likelihood, theta = (RC, theta1, p0, p1, ...)
+#   (maxLik does not allow an argument called beta here, so it is called discount)
+nfxp_loglik <- function(theta, data, n_states, discount, p_fixed, full = FALSE) {
+  if (full) {
+    p <- theta[-(1:2)]
+    p <- c(p, 1 - sum(p))     # the last p is 1 minus the others
+  } else {
+    p <- p_fixed
   }
+  if (any(p <= 0)) {
+    return(rep(NA, nrow(data)))
+  }
+  cost <- 0.001 * theta[2] * (0:(n_states - 1))
+  sol  <- solve_ev(cost, theta[1], discount, transition_matrix(p, n_states))
+  pk   <- sol$p_keep[data$x]
+  ll   <- ifelse(data$d == 1, log(1 - pk), log(pk))
+  if (full) {
+    ll <- ll + log(p[data$dx + 1])
+  }
+  return(ll)
 }
 
-# --- 3. Rust's three-stage estimator --------------------------------------------
-
 ## ---- estimator ----
-# Stage 1: p from mileage increments.  Stage 2: (RC, theta1) by partial ML.
-# Stage 3: full ML over (RC, theta1, p) starting from stages 1-2; BHHH SEs.
+# Rust's three stages:
+#   1. p = share of each mileage increment
+#   2. (RC, theta1) by partial likelihood, p fixed
+#   3. everything by full likelihood, starting from stages 1-2 (BHHH std. errors)
 bhhh_control <- list(reltol = 1e-14, tol = 1e-12, gradtol = 1e-7, iterlim = 1000)
 
 estimate_nfxp <- function(data, n = 90, beta = 0.9999, start = c(RC = 10, theta1 = 2)) {
-  J     <- max(data$dx) + 1
-  p_hat <- tabulate(data$dx + 1, nbins = J) / nrow(data)
+  # stage 1
+  J <- max(data$dx) + 1
+  p_hat <- rep(0, J)
+  for (j in 1:J) {
+    p_hat[j] <- mean(data$dx == j - 1)
+  }
 
-  stage2 <- maxLik(make_loglik(data, n, beta, p_hat), start = start,
-                   method = "BHHH", control = bhhh_control)
+  # stage 2
+  fit2 <- maxLik(nfxp_loglik, start = start, method = "BHHH", control = bhhh_control,
+                 data = data, n_states = n, discount = beta, p_fixed = p_hat, full = FALSE)
 
-  start3 <- c(coef(stage2), setNames(p_hat[-J], paste0("p", 0:(J - 2))))
-  stage3 <- maxLik(make_loglik(data, n, beta, p_hat, full = TRUE), start = start3,
-                   method = "BHHH", control = bhhh_control)
+  # stage 3
+  start3 <- c(coef(fit2), p_hat[-J])
+  names(start3) <- c("RC", "theta1", paste0("p", 0:(J - 2)))
+  fit3 <- maxLik(nfxp_loglik, start = start3, method = "BHHH", control = bhhh_control,
+                 data = data, n_states = n, discount = beta, p_fixed = p_hat, full = TRUE)
 
-  est <- coef(stage3)
-  list(beta = beta, n = n, nobs = nrow(data),
-       coef = est, se = stdEr(stage3),
-       loglik = logLik(stage3), p_stage1 = p_hat,
-       loglik_stage1 = sum(log(p_hat[data$dx + 1])),
-       hazard = fitted_hazard(est, n, beta),
-       converged = stage3$code %in% c(1, 2, 8))   # 8 = relative tolerance reached
+  est <- coef(fit3)
+  result <- list(beta = beta, n = n, nobs = nrow(data),
+                 coef = est, se = stdEr(fit3),
+                 loglik = logLik(fit3),
+                 p_stage1 = p_hat,
+                 loglik_stage1 = sum(log(p_hat[data$dx + 1])),
+                 hazard = fitted_hazard(est, n, beta),
+                 converged = fit3$code %in% c(1, 2, 8))   # 8 = relative tolerance reached
+  return(result)
 }
 
 ## ---- hazard ----
-# Model-implied replacement probability P(replace | x) at the estimates.
+# P(replace | x) implied by the estimates (for Figure 3)
 fitted_hazard <- function(est, n, beta) {
-  p   <- c(est[-(1:2)], 1 - sum(est[-(1:2)]))
-  sol <- solve_ev(0.001 * est[2] * (0:(n - 1)), est[1], beta, transition_matrix(p, n))
-  1 - sol$p_keep
+  p <- c(est[-(1:2)], 1 - sum(est[-(1:2)]))
+  cost <- 0.001 * est[2] * (0:(n - 1))
+  sol <- solve_ev(cost, est[1], beta, transition_matrix(p, n))
+  return(1 - sol$p_keep)
 }

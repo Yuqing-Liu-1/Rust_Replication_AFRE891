@@ -1,12 +1,11 @@
-# =============================================================================
-# data.R -- read Rust's raw bus files and build the estimation panel
-#
-# R port of Rust's STORDAT.GPR (NFXP archive, Oct 2000), cross-checked against
-# econirl's `load_stordat_group4_panel()` (Python).
-# =============================================================================
+# data.R
+# Read Rust's raw bus files and make the estimation panel.
+# This follows Rust's STORDAT.GPR step by step.
 
-# The 8 bus groups in the Madison Metro data (raw_data/README).
-bus_groups <- data.frame(
+pacman::p_load(tidyverse)
+
+# the 8 bus groups (see raw_data/README)
+bus_groups <- tibble(
   group = 1:8,
   file  = c("g870.asc", "rt50.asc", "t8h203.asc", "a530875.asc",
             "a530872.asc", "a452372.asc", "a452374.asc", "a530874.asc"),
@@ -17,50 +16,62 @@ bus_groups <- data.frame(
 )
 
 ## ---- read-raw ----
-# Each .asc file is one long column: a (months + 11) x n_bus matrix stacked
-# bus by bus. Rows 1-11 are a header (row 6 = odometer at 1st replacement,
-# row 9 = odometer at 2nd replacement); rows 12+ are monthly odometer readings.
+# Each .asc file is one long column. It is really a matrix stacked bus by bus,
+# so I turn it back into a matrix with one column per bus.
+# Rows 1-11 = header (row 6 and row 9 = odometer at 1st and 2nd replacement),
+# rows 12+ = monthly odometer readings.
 read_bus_group <- function(g, dir = "raw_data") {
   v <- scan(file.path(dir, bus_groups$file[g]), quiet = TRUE)
-  matrix(v, ncol = bus_groups$n_bus[g])          # one column per bus
+  raw <- matrix(v, ncol = bus_groups$n_bus[g])
+  return(raw)
 }
 
 ## ---- discretize ----
-# Turn one group's raw matrix into (bus, month, x, d, dx) rows.
-#   x  : discretized mileage since last replacement, state index 1..n
-#   d  : 1 if the engine is replaced this month
-#   dx : discretized mileage increment into this month (0, 1, 2, ...)
-# rounding = "ceiling" reproduces Rust's original code (and his tables);
-# "floor" is the correction proposed by Ferrall (2023).
-discretize_group <- function(raw, g, n = 90, omax = 450000,
-                             rounding = c("ceiling", "floor")) {
-  rounding <- match.arg(rounding)
-  odo <- raw[12:nrow(raw), , drop = FALSE]
-  ov1 <- matrix(raw[6, ], nrow(odo), ncol(odo), byrow = TRUE)
-  ov2 <- matrix(raw[9, ], nrow(odo), ncol(odo), byrow = TRUE)
+# From the raw matrix to one row per bus-month:
+#   x  = mileage bin since last replacement (1, ..., n)
+#   d  = 1 if the engine is replaced this month
+#   dx = how many bins the bus moved up since last month
+# rounding = "ceiling" is what Rust's code does (and gives his tables),
+# "floor" is the fix suggested by Ferrall (2023).
+discretize_group <- function(raw, g, n = 90, omax = 450000, rounding = "ceiling") {
+  T_months <- nrow(raw) - 11
 
-  # number of engine replacements so far (0, 1, 2) and mileage since the last one
-  n_rep <- (odo >= ov1 & ov1 > 0) + (odo >= ov2 & ov2 > 0)
-  miles <- odo - ov1 * (n_rep == 1) - ov2 * (n_rep == 2)
+  df <- tibble(bus   = rep(1:ncol(raw), each = T_months),
+               month = rep(1:T_months, ncol(raw)),
+               odo   = as.vector(raw[12:nrow(raw), ]),
+               ov1   = rep(raw[6, ], each = T_months),
+               ov2   = rep(raw[9, ], each = T_months))
 
-  x  <- if (rounding == "ceiling") ceiling(n * miles / omax) else floor(n * miles / omax) + 1
-  TT <- nrow(x)
-  d  <- rbind(diff(n_rep), 0)                        # replaced between t and t+1
-  dx <- x[-1, ] - x[-TT, ] + (x[-TT, ] - (rounding == "floor")) * d[-TT, ]
+  df <- df %>%
+    mutate(n_rep = (odo >= ov1 & ov1 > 0) + (odo >= ov2 & ov2 > 0),   # replacements so far
+           miles = case_when(n_rep == 1 ~ odo - ov1,
+                             n_rep == 2 ~ odo - ov2,
+                             TRUE ~ odo))
 
-  keep <- 2:TT                                       # STORDAT drops the first month
-  data.frame(group = g,
-             bus   = rep(sprintf("%d-%02d", g, seq_len(ncol(odo))), each = length(keep)),
-             month = rep(keep, ncol(odo)),
-             miles = as.vector(miles[keep, ]),
-             x     = as.vector(x[keep, ]),
-             d     = as.vector(d[keep, ]),
-             dx    = as.vector(dx))
+  if (rounding == "ceiling") {
+    df <- df %>% mutate(x = ceiling(n * miles / omax))
+  } else {
+    df <- df %>% mutate(x = floor(n * miles / omax) + 1)
+  }
+
+  df <- df %>%
+    group_by(bus) %>%
+    mutate(d  = lead(n_rep) - n_rep,
+           d  = ifelse(is.na(d), 0, d),
+           dx = x - lag(x) + (lag(x) - (rounding == "floor")) * lag(d)) %>%
+    ungroup() %>%
+    filter(month > 1) %>%                  # STORDAT drops the first month
+    mutate(group = g,
+           bus   = sprintf("%d-%02d", g, bus)) %>%
+    select(group, bus, month, miles, x, d, dx)
+
+  return(df)
 }
 
 ## ---- pool ----
-# Pool several groups, e.g. load_bus_data(4) or load_bus_data(1:4).
+# Stack several groups, e.g. load_bus_data(4) or load_bus_data(1:4)
 load_bus_data <- function(groups, n = 90, ...) {
-  do.call(rbind, lapply(groups, function(g)
-    discretize_group(read_bus_group(g), g, n = n, ...)))
+  panel <- map(groups, function(g) discretize_group(read_bus_group(g), g, n = n, ...)) %>%
+    list_rbind()
+  return(panel)
 }

@@ -11,7 +11,7 @@
 
 <meta name="author" content="Yuqing Liu" />
 
-<meta name="date" content="2026-12-02" />
+<meta name="date" content="2026-12-06" />
 
 <title>Replicating Rust (1987): Optimal Replacement of GMC Bus Engines</title>
 
@@ -1796,7 +1796,7 @@ Replacement of GMC Bus Engines</h1>
 <h3 class="subtitle">AFRE 891 Final Project: Tables IX, X and Figure 3
 in R</h3>
 <h4 class="author">Yuqing Liu</h4>
-<h4 class="date">December 02, 2026</h4>
+<h4 class="date">December 06, 2026</h4>
 
 </div>
 
@@ -1906,15 +1906,17 @@ updated 2000–2008). It has two parts.</p>
 and vintage. These files are copied unchanged into
 <code>raw_data/</code>.</p>
 <pre class="r"><code>bus_groups   # the 8 groups used by Rust; Groups 1-4 enter Tables IX and X</code></pre>
-<pre><code>##   group        file n_bus             model
-## 1     1    g870.asc    15  1983 Grumman 870
-## 2     2    rt50.asc     4 1981 Chance RT-50
-## 3     3  t8h203.asc    48   1979 GMC T8H203
-## 4     4 a530875.asc    37    1975 GMC A5308
-## 5     5 a530872.asc    18    1972 GMC A5308
-## 6     6 a452372.asc    18    1972 GMC A4523
-## 7     7 a452374.asc    10    1974 GMC A4523
-## 8     8 a530874.asc    12    1974 GMC A5308</code></pre>
+<pre><code>## # A tibble: 8 × 4
+##   group file        n_bus model            
+##   &lt;int&gt; &lt;chr&gt;       &lt;dbl&gt; &lt;chr&gt;            
+## 1     1 g870.asc       15 1983 Grumman 870 
+## 2     2 rt50.asc        4 1981 Chance RT-50
+## 3     3 t8h203.asc     48 1979 GMC T8H203  
+## 4     4 a530875.asc    37 1975 GMC A5308   
+## 5     5 a530872.asc    18 1972 GMC A5308   
+## 6     6 a452372.asc    18 1972 GMC A4523   
+## 7     7 a452374.asc    10 1974 GMC A4523   
+## 8     8 a530874.asc    12 1974 GMC A5308</code></pre>
 <p>Each file is a single column of numbers. It is really a matrix, one
 column per bus, stacked bus after bus. The first 11 rows of each bus are
 a header: bus number, purchase date, the date and odometer reading of
@@ -2007,7 +2009,8 @@ map</h2>
 <td><code>STORDAT.GPR</code></td>
 <td><code>R/data.R</code>: <code>read_bus_group()</code>,
 <code>discretize_group()</code></td>
-<td>Vectorized matrix operations instead of GAUSS <code>do</code>
+<td>A <code>dplyr</code> pipeline (<code>mutate</code>,
+<code>lag</code>, <code>lead</code>) instead of GAUSS <code>do</code>
 loops</td>
 </tr>
 <tr>
@@ -2027,7 +2030,7 @@ loops</td>
 </tr>
 <tr>
 <td><code>EVAL.G</code></td>
-<td><code>make_loglik()</code></td>
+<td><code>nfxp_loglik()</code></td>
 <td>Returns per-observation log-likelihoods</td>
 </tr>
 <tr>
@@ -2102,41 +2105,51 @@ replacement.</li>
 <em>t</em>. Set <em>Δx<sub>t</sub></em> to the number of bins the bus
 moved up since the previous month.</li>
 </ol>
-<pre class="r"><code># Turn one group&#39;s raw matrix into (bus, month, x, d, dx) rows.
-#   x  : discretized mileage since last replacement, state index 1..n
-#   d  : 1 if the engine is replaced this month
-#   dx : discretized mileage increment into this month (0, 1, 2, ...)
-# rounding = &quot;ceiling&quot; reproduces Rust&#39;s original code (and his tables);
-# &quot;floor&quot; is the correction proposed by Ferrall (2023).
-discretize_group &lt;- function(raw, g, n = 90, omax = 450000,
-                             rounding = c(&quot;ceiling&quot;, &quot;floor&quot;)) {
-  rounding &lt;- match.arg(rounding)
-  odo &lt;- raw[12:nrow(raw), , drop = FALSE]
-  ov1 &lt;- matrix(raw[6, ], nrow(odo), ncol(odo), byrow = TRUE)
-  ov2 &lt;- matrix(raw[9, ], nrow(odo), ncol(odo), byrow = TRUE)
+<pre class="r"><code># From the raw matrix to one row per bus-month:
+#   x  = mileage bin since last replacement (1, ..., n)
+#   d  = 1 if the engine is replaced this month
+#   dx = how many bins the bus moved up since last month
+# rounding = &quot;ceiling&quot; is what Rust&#39;s code does (and gives his tables),
+# &quot;floor&quot; is the fix suggested by Ferrall (2023).
+discretize_group &lt;- function(raw, g, n = 90, omax = 450000, rounding = &quot;ceiling&quot;) {
+  T_months &lt;- nrow(raw) - 11
 
-  # number of engine replacements so far (0, 1, 2) and mileage since the last one
-  n_rep &lt;- (odo &gt;= ov1 &amp; ov1 &gt; 0) + (odo &gt;= ov2 &amp; ov2 &gt; 0)
-  miles &lt;- odo - ov1 * (n_rep == 1) - ov2 * (n_rep == 2)
+  df &lt;- tibble(bus   = rep(1:ncol(raw), each = T_months),
+               month = rep(1:T_months, ncol(raw)),
+               odo   = as.vector(raw[12:nrow(raw), ]),
+               ov1   = rep(raw[6, ], each = T_months),
+               ov2   = rep(raw[9, ], each = T_months))
 
-  x  &lt;- if (rounding == &quot;ceiling&quot;) ceiling(n * miles / omax) else floor(n * miles / omax) + 1
-  TT &lt;- nrow(x)
-  d  &lt;- rbind(diff(n_rep), 0)                        # replaced between t and t+1
-  dx &lt;- x[-1, ] - x[-TT, ] + (x[-TT, ] - (rounding == &quot;floor&quot;)) * d[-TT, ]
+  df &lt;- df %&gt;%
+    mutate(n_rep = (odo &gt;= ov1 &amp; ov1 &gt; 0) + (odo &gt;= ov2 &amp; ov2 &gt; 0),   # replacements so far
+           miles = case_when(n_rep == 1 ~ odo - ov1,
+                             n_rep == 2 ~ odo - ov2,
+                             TRUE ~ odo))
 
-  keep &lt;- 2:TT                                       # STORDAT drops the first month
-  data.frame(group = g,
-             bus   = rep(sprintf(&quot;%d-%02d&quot;, g, seq_len(ncol(odo))), each = length(keep)),
-             month = rep(keep, ncol(odo)),
-             miles = as.vector(miles[keep, ]),
-             x     = as.vector(x[keep, ]),
-             d     = as.vector(d[keep, ]),
-             dx    = as.vector(dx))
+  if (rounding == &quot;ceiling&quot;) {
+    df &lt;- df %&gt;% mutate(x = ceiling(n * miles / omax))
+  } else {
+    df &lt;- df %&gt;% mutate(x = floor(n * miles / omax) + 1)
+  }
+
+  df &lt;- df %&gt;%
+    group_by(bus) %&gt;%
+    mutate(d  = lead(n_rep) - n_rep,
+           d  = ifelse(is.na(d), 0, d),
+           dx = x - lag(x) + (lag(x) - (rounding == &quot;floor&quot;)) * lag(d)) %&gt;%
+    ungroup() %&gt;%
+    filter(month &gt; 1) %&gt;%                  # STORDAT drops the first month
+    mutate(group = g,
+           bus   = sprintf(&quot;%d-%02d&quot;, g, bus)) %&gt;%
+    select(group, bus, month, miles, x, d, dx)
+
+  return(df)
 }</code></pre>
-<pre class="r"><code># Pool several groups, e.g. load_bus_data(4) or load_bus_data(1:4).
+<pre class="r"><code># Stack several groups, e.g. load_bus_data(4) or load_bus_data(1:4)
 load_bus_data &lt;- function(groups, n = 90, ...) {
-  do.call(rbind, lapply(groups, function(g)
-    discretize_group(read_bus_group(g), g, n = n, ...)))
+  panel &lt;- map(groups, function(g) discretize_group(read_bus_group(g), g, n = n, ...)) %&gt;%
+    list_rbind()
+  return(panel)
 }</code></pre>
 </div>
 <div id="the-estimation-samples" class="section level2" number="4.2">
@@ -2145,13 +2158,15 @@ samples</h2>
 <pre class="r"><code>samples &lt;- list(&quot;1-3&quot; = 1:3, &quot;4&quot; = 4, &quot;1-4&quot; = 1:4)
 panel   &lt;- lapply(samples, load_bus_data, n = 90)
 head(panel[[&quot;4&quot;]])</code></pre>
-<pre><code>##   group  bus month miles x d dx
-## 1     4 4-01     2  6299 2 0  1
-## 2     4 4-01     3 10479 3 0  1
-## 3     4 4-01     4 15201 4 0  1
-## 4     4 4-01     5 20326 5 0  1
-## 5     4 4-01     6 24898 5 0  0
-## 6     4 4-01     7 29349 6 0  1</code></pre>
+<pre><code>## # A tibble: 6 × 7
+##   group bus   month miles     x     d    dx
+##   &lt;dbl&gt; &lt;chr&gt; &lt;int&gt; &lt;dbl&gt; &lt;dbl&gt; &lt;dbl&gt; &lt;dbl&gt;
+## 1     4 4-01      2  6299     2     0     1
+## 2     4 4-01      3 10479     3     0     1
+## 3     4 4-01      4 15201     4     0     1
+## 4     4 4-01      5 20326     5     0     1
+## 5     4 4-01      6 24898     5     0     0
+## 6     4 4-01      7 29349     6     0     1</code></pre>
 <pre class="r"><code>overview &lt;- do.call(rbind, lapply(names(panel), function(s) {
   d &lt;- panel[[s]]
   data.frame(Sample = sample_label(s),
@@ -2274,46 +2289,57 @@ EV(x) + RC + c(1) - \beta EV(1)\big)\)</span>.</p>
 <h2><span class="header-section-number">5.2</span> Inner loop: solving
 the Bellman equation</h2>
 <p>The transition matrix and the Bellman operator:</p>
-<pre class="r"><code># n x n mileage transition matrix for &quot;keep&quot;; mass past state n piles up at n.
+<pre class="r"><code># n x n transition matrix when the engine is kept.
+# The last state n is absorbing, so anything past n stays at n.
 transition_matrix &lt;- function(p, n) {
   P &lt;- matrix(0, n, n)
-  for (j in seq_along(p)) {
-    idx &lt;- cbind(1:n, pmin(1:n + j - 1, n))
-    P[idx] &lt;- P[idx] + p[j]
+  for (i in 1:n) {
+    for (j in 1:length(p)) {
+      col &lt;- min(i + j - 1, n)
+      P[i, col] &lt;- P[i, col] + p[j]
+    }
   }
-  P
+  return(P)
 }</code></pre>
-<pre class="r"><code># Bellman operator T(EV) and the probability of keeping the engine.
+<pre class="r"><code># Bellman operator T(EV), and the probability of keeping the engine
 bellman &lt;- function(ev, cost, RC, beta, P) {
   v_keep &lt;- -cost + beta * ev
   v_repl &lt;- -RC - cost[1] + beta * ev[1]
-  m      &lt;- pmax(v_keep, v_repl)                        # log-sum-exp, stable
+  # log-sum-exp: take out the max first so exp() does not blow up
+  m &lt;- pmax(v_keep, v_repl)
   logsum &lt;- m + log(exp(v_keep - m) + exp(v_repl - m))
-  list(ev = drop(P %*% logsum), p_keep = plogis(v_keep - v_repl))
+  ev_new &lt;- as.vector(P %*% logsum)
+  p_keep &lt;- 1 / (1 + exp(v_repl - v_keep))
+  return(list(ev = ev_new, p_keep = p_keep))
 }</code></pre>
 <p>The fixed point solver. It runs a few contraction steps, then
 Newton–Kantorovich steps <span class="math inline">\(EV \leftarrow EV -
 (I - T&#39;)^{-1}(EV - T(EV))\)</span>:</p>
-<pre class="r"><code># Solve the fixed point EV = T(EV).
-solve_ev &lt;- function(cost, RC, beta, P, ev = numeric(nrow(P)),
-                     tol = 1e-12, n_sa = 50, max_nk = 50) {
+<pre class="r"><code># Solve the fixed point EV = T(EV)
+solve_ev &lt;- function(cost, RC, beta, P, ev = rep(0, nrow(P)), tol = 1e-12) {
   n &lt;- nrow(P)
-  if (beta == 0) return(bellman(ev, cost, RC, 0, P))
-  for (k in seq_len(n_sa)) ev &lt;- bellman(ev, cost, RC, beta, P)$ev   # contraction steps
-  for (k in seq_len(max_nk)) {                                      # Newton-Kantorovich
-    b  &lt;- bellman(ev, cost, RC, beta, P)
-    # Frechet derivative of T: beta * [P diag(p_keep) + (P (1 - p_keep)) e_1&#39;]
-    dT &lt;- beta * sweep(P, 2, b$p_keep, &quot;*&quot;)
-    dT[, 1] &lt;- dT[, 1] + beta * drop(P %*% (1 - b$p_keep))
-    ev_new &lt;- ev - solve(diag(n) - dT, ev - b$ev)
-    done   &lt;- max(abs(ev_new - ev)) &lt; tol
-    ev &lt;- ev_new
-    if (done) break
+  if (beta == 0) {
+    return(bellman(ev, cost, RC, beta, P))   # myopic: nothing to solve
   }
-  c(bellman(ev, cost, RC, beta, P), list(ev_fp = ev))
-}
-
-# --- 2. Likelihood --------------------------------------------------------------</code></pre>
+  # step 1: 50 contraction steps
+  for (k in 1:50) {
+    ev &lt;- bellman(ev, cost, RC, beta, P)$ev
+  }
+  # step 2: Newton-Kantorovich steps, EV &lt;- EV - (I - T&#39;)^(-1) (EV - T(EV))
+  for (k in 1:50) {
+    b &lt;- bellman(ev, cost, RC, beta, P)
+    # derivative of T: beta * P * diag(p_keep), plus the replace part in column 1
+    dT &lt;- beta * P %*% diag(b$p_keep)
+    dT[, 1] &lt;- dT[, 1] + beta * as.vector(P %*% (1 - b$p_keep))
+    ev_new &lt;- ev - solve(diag(n) - dT, ev - b$ev)
+    change &lt;- max(abs(ev_new - ev))
+    ev &lt;- ev_new
+    if (change &lt; tol) break
+  }
+  out &lt;- bellman(ev, cost, RC, beta, P)
+  out$ev_fp &lt;- ev
+  return(out)
+}</code></pre>
 </div>
 <div id="outer-loop-maximum-likelihood" class="section level2" number="5.3">
 <h2><span class="header-section-number">5.3</span> Outer loop: maximum
@@ -2329,48 +2355,62 @@ mileage increments.</li>
 errors come from BHHH (the outer product of the per-observation
 scores).</li>
 </ul>
-<pre class="r"><code># Returns a function theta -&gt; vector of per-observation log-likelihoods
-# (maxLik&#39;s BHHH method needs the per-observation contributions).
-#   full = FALSE : partial likelihood, theta = (RC, theta1), p held fixed
-#   full = TRUE  : full likelihood,    theta = (RC, theta1, p_0, ..., p_{J-2})
-make_loglik &lt;- function(data, n, beta, p_fixed, full = FALSE) {
-  ev_cache &lt;- numeric(n)                  # warm start across outer iterations
-  function(theta) {
-    p &lt;- if (full) c(theta[-(1:2)], 1 - sum(theta[-(1:2)])) else p_fixed
-    if (any(p &lt;= 0)) return(rep(NA_real_, nrow(data)))
-    cost &lt;- 0.001 * theta[2] * (0:(n - 1))
-    sol  &lt;- solve_ev(cost, theta[1], beta, transition_matrix(p, n), ev = ev_cache)
-    if (beta &gt; 0) ev_cache &lt;&lt;- sol$ev_fp
-    pk &lt;- sol$p_keep[data$x]
-    ll &lt;- ifelse(data$d == 1, log(1 - pk), log(pk))
-    if (full) ll &lt;- ll + log(p[data$dx + 1])
-    ll
+<pre class="r"><code># Log-likelihood of every observation (BHHH in maxLik needs one value per obs).
+#   full = FALSE: partial likelihood, theta = (RC, theta1), p fixed at p_fixed
+#   full = TRUE : full likelihood, theta = (RC, theta1, p0, p1, ...)
+#   (maxLik does not allow an argument called beta here, so it is called discount)
+nfxp_loglik &lt;- function(theta, data, n_states, discount, p_fixed, full = FALSE) {
+  if (full) {
+    p &lt;- theta[-(1:2)]
+    p &lt;- c(p, 1 - sum(p))     # the last p is 1 minus the others
+  } else {
+    p &lt;- p_fixed
   }
-}
-
-# --- 3. Rust&#39;s three-stage estimator --------------------------------------------</code></pre>
-<pre class="r"><code># Stage 1: p from mileage increments.  Stage 2: (RC, theta1) by partial ML.
-# Stage 3: full ML over (RC, theta1, p) starting from stages 1-2; BHHH SEs.
+  if (any(p &lt;= 0)) {
+    return(rep(NA, nrow(data)))
+  }
+  cost &lt;- 0.001 * theta[2] * (0:(n_states - 1))
+  sol  &lt;- solve_ev(cost, theta[1], discount, transition_matrix(p, n_states))
+  pk   &lt;- sol$p_keep[data$x]
+  ll   &lt;- ifelse(data$d == 1, log(1 - pk), log(pk))
+  if (full) {
+    ll &lt;- ll + log(p[data$dx + 1])
+  }
+  return(ll)
+}</code></pre>
+<pre class="r"><code># Rust&#39;s three stages:
+#   1. p = share of each mileage increment
+#   2. (RC, theta1) by partial likelihood, p fixed
+#   3. everything by full likelihood, starting from stages 1-2 (BHHH std. errors)
 bhhh_control &lt;- list(reltol = 1e-14, tol = 1e-12, gradtol = 1e-7, iterlim = 1000)
 
 estimate_nfxp &lt;- function(data, n = 90, beta = 0.9999, start = c(RC = 10, theta1 = 2)) {
-  J     &lt;- max(data$dx) + 1
-  p_hat &lt;- tabulate(data$dx + 1, nbins = J) / nrow(data)
+  # stage 1
+  J &lt;- max(data$dx) + 1
+  p_hat &lt;- rep(0, J)
+  for (j in 1:J) {
+    p_hat[j] &lt;- mean(data$dx == j - 1)
+  }
 
-  stage2 &lt;- maxLik(make_loglik(data, n, beta, p_hat), start = start,
-                   method = &quot;BHHH&quot;, control = bhhh_control)
+  # stage 2
+  fit2 &lt;- maxLik(nfxp_loglik, start = start, method = &quot;BHHH&quot;, control = bhhh_control,
+                 data = data, n_states = n, discount = beta, p_fixed = p_hat, full = FALSE)
 
-  start3 &lt;- c(coef(stage2), setNames(p_hat[-J], paste0(&quot;p&quot;, 0:(J - 2))))
-  stage3 &lt;- maxLik(make_loglik(data, n, beta, p_hat, full = TRUE), start = start3,
-                   method = &quot;BHHH&quot;, control = bhhh_control)
+  # stage 3
+  start3 &lt;- c(coef(fit2), p_hat[-J])
+  names(start3) &lt;- c(&quot;RC&quot;, &quot;theta1&quot;, paste0(&quot;p&quot;, 0:(J - 2)))
+  fit3 &lt;- maxLik(nfxp_loglik, start = start3, method = &quot;BHHH&quot;, control = bhhh_control,
+                 data = data, n_states = n, discount = beta, p_fixed = p_hat, full = TRUE)
 
-  est &lt;- coef(stage3)
-  list(beta = beta, n = n, nobs = nrow(data),
-       coef = est, se = stdEr(stage3),
-       loglik = logLik(stage3), p_stage1 = p_hat,
-       loglik_stage1 = sum(log(p_hat[data$dx + 1])),
-       hazard = fitted_hazard(est, n, beta),
-       converged = stage3$code %in% c(1, 2, 8))   # 8 = relative tolerance reached
+  est &lt;- coef(fit3)
+  result &lt;- list(beta = beta, n = n, nobs = nrow(data),
+                 coef = est, se = stdEr(fit3),
+                 loglik = logLik(fit3),
+                 p_stage1 = p_hat,
+                 loglik_stage1 = sum(log(p_hat[data$dx + 1])),
+                 hazard = fitted_hazard(est, n, beta),
+                 converged = fit3$code %in% c(1, 2, 8))   # 8 = relative tolerance reached
+  return(result)
 }</code></pre>
 </div>
 </div>
@@ -2519,7 +2559,7 @@ RC
 θ<sub>11</sub>
 </td>
 <td style="text-align:center;">
-4.8257<br>(1.7921)
+4.8257<br>(1.7920)
 </td>
 <td style="text-align:center;">
 4.8259<br>(1.7920)
@@ -2917,7 +2957,7 @@ RC
 10.8960<br>(1.5810)
 </td>
 <td style="text-align:center;">
-9.7687<br>(1.2263)
+9.7686<br>(1.2263)
 </td>
 <td style="text-align:center;">
 9.7687<br>(1.2260)
@@ -3256,7 +3296,7 @@ information</h1>
 <pre class="r"><code>sessionInfo()</code></pre>
 <pre><code>## R version 4.3.3 (2024-02-29 ucrt)
 ## Platform: x86_64-w64-mingw32/x64 (64-bit)
-## Running under: Windows 11 x64 (build 26200)
+## Running under: Windows 11 x64 (build 26300)
 ## 
 ## Matrix products: default
 ## 
@@ -3275,22 +3315,25 @@ information</h1>
 ## [1] stats     graphics  grDevices utils     datasets  methods   base     
 ## 
 ## other attached packages:
-## [1] maxLik_1.6-10    miscTools_0.6-30 kableExtra_1.4.0 ggplot2_4.0.3   
+##  [1] maxLik_1.6-10    miscTools_0.6-30 lubridate_1.9.3  forcats_1.0.0   
+##  [5] stringr_1.5.1    dplyr_1.1.4      purrr_1.0.2      readr_2.1.5     
+##  [9] tidyr_1.3.1      tibble_3.2.1     tidyverse_2.0.0  kableExtra_1.4.0
+## [13] ggplot2_4.0.3   
 ## 
 ## loaded via a namespace (and not attached):
-##  [1] gtable_0.3.6       jsonlite_1.8.8     highr_0.10         dplyr_1.1.4       
-##  [5] compiler_4.3.3     tidyselect_1.2.0   xml2_1.3.6         stringr_1.5.1     
-##  [9] jquerylib_0.1.4    systemfonts_1.2.2  scales_1.4.0       yaml_2.3.8        
-## [13] fastmap_1.1.1      lattice_0.22-5     R6_2.5.1           labeling_0.4.3    
-## [17] generics_0.1.3     knitr_1.45         tibble_3.2.1       svglite_2.1.3     
-## [21] bslib_0.6.1        pillar_1.9.0       RColorBrewer_1.1-3 rlang_1.1.3       
-## [25] utf8_1.2.4         cachem_1.0.8       stringi_1.8.3      xfun_0.52         
-## [29] sass_0.4.8         S7_0.2.2           viridisLite_0.4.2  cli_3.6.2         
-## [33] withr_3.0.0        magrittr_2.0.3     digest_0.6.34      grid_4.3.3        
-## [37] rstudioapi_0.15.0  sandwich_3.1-0     lifecycle_1.0.4    vctrs_0.6.5       
-## [41] evaluate_0.23      glue_1.7.0         farver_2.1.1       codetools_0.2-19  
-## [45] zoo_1.8-12         fansi_1.0.6        rmarkdown_2.26     tools_4.3.3       
-## [49] pkgconfig_2.0.3    htmltools_0.5.7</code></pre>
+##  [1] sandwich_3.1-0     sass_0.4.8         utf8_1.2.4         generics_0.1.3    
+##  [5] xml2_1.3.6         lattice_0.22-5     stringi_1.8.3      hms_1.1.3         
+##  [9] digest_0.6.34      magrittr_2.0.3     timechange_0.3.0   evaluate_0.23     
+## [13] grid_4.3.3         RColorBrewer_1.1-3 fastmap_1.1.1      jsonlite_1.8.8    
+## [17] fansi_1.0.6        viridisLite_0.4.2  scales_1.4.0       codetools_0.2-19  
+## [21] jquerylib_0.1.4    cli_3.6.2          rlang_1.1.3        withr_3.0.0       
+## [25] cachem_1.0.8       yaml_2.3.8         tools_4.3.3        tzdb_0.4.0        
+## [29] pacman_0.5.1       vctrs_0.6.5        R6_2.5.1           zoo_1.8-12        
+## [33] lifecycle_1.0.4    pkgconfig_2.0.3    pillar_1.9.0       bslib_0.6.1       
+## [37] gtable_0.3.6       glue_1.7.0         systemfonts_1.2.2  highr_0.10        
+## [41] xfun_0.52          tidyselect_1.2.0   rstudioapi_0.15.0  knitr_1.45        
+## [45] farver_2.1.1       htmltools_0.5.7    labeling_0.4.3     rmarkdown_2.26    
+## [49] svglite_2.1.3      compiler_4.3.3     S7_0.2.2</code></pre>
 </div>
 
 

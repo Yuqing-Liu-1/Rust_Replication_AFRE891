@@ -126,11 +126,11 @@ prompts the user for options at the console. The ones that matter here are:
 
 | GAUSS (Rust) | R (this project) | Notes |
 |---|---|---|
-| `STORDAT.GPR` | `R/data.R`: `read_bus_group()`, `discretize_group()` | Vectorized matrix operations instead of GAUSS `do` loops |
+| `STORDAT.GPR` | `R/data.R`: `read_bus_group()`, `discretize_group()` | A `dplyr` pipeline (`mutate`, `lag`, `lead`) instead of GAUSS `do` loops |
 | `E.G` | `transition_matrix()` | An explicit n &times; n banded matrix instead of hand-coded shifts |
 | `CONTRACT.G` | `bellman()` | Log-sum-exp with a max shift for numerical stability |
 | `FFXP.G` + `PARTSOLV.G` | `solve_ev()` | Newton&ndash;Kantorovich via `solve()` |
-| `EVAL.G` | `make_loglik()` | Returns per-observation log-likelihoods |
+| `EVAL.G` | `nfxp_loglik()` | Returns per-observation log-likelihoods |
 | `NFXP.GPR` (BHHH) | `estimate_nfxp()` with `maxLik(method = "BHHH")` | The `maxLik` package replaces Rust's hand-written BHHH loop |
 
 We also consulted two Python implementations of the same model, `ruspy`
