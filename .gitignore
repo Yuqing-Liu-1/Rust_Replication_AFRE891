@@ -7,3 +7,9 @@
 
 # course handout from the instructor, not part of the replication package
 Final Project Description*.pdf
+
+# slides and proposal: kept locally, not part of the package
+Rust1987_Slides.Rmd
+Rust1987_Slides.pdf
+Rust1987_Slides_files/
+AFRE_891_Project_Mid.pdf
