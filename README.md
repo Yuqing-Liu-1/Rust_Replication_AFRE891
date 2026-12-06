@@ -94,11 +94,4 @@ Groups 1–4: 104 buses and 8,156 bus-months.
 Tables IX and X, as transcribed in Ferrall (2023),
 <https://ferrall.github.io/OODP/Rust1987.html>.
 
-## Quick example
 
-```r
-source("R/data.R"); source("R/nfxp.R")
-d   <- load_bus_data(4, n = 90)               # Group 4: 4,292 bus-months
-fit <- estimate_nfxp(d, n = 90, beta = 0.9999)
-cbind(estimate = fit$coef, se = fit$se)       # RC = 10.075, theta11 = 2.293
-```
