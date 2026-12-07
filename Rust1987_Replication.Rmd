@@ -31,76 +31,31 @@ knitr::read_chunk("R/nfxp.R")
 
 ## The paper
 
-Rust, J. (1987). "Optimal Replacement of GMC Bus Engines: An Empirical Model of
-Harold Zurcher." *Econometrica*, 55(5), 999&ndash;1033.
-[doi:10.2307/1911259](https://doi.org/10.2307/1911259)
+Rust, J. (1987). "Optimal Replacement of GMC Bus Engines: An Empirical Model of Harold Zurcher." *Econometrica*, 55(5), 999–1033. [doi:10.2307/1911259](https://doi.org/10.2307/1911259)
 
-Harold Zurcher was the superintendent of maintenance at the Madison (Wisconsin)
-Metropolitan Bus Company. Each month he decided, bus by bus, whether to keep
-running the current engine or to replace it. Keeping an old engine means rising
-maintenance costs; replacing it costs a lot up front. Rust models Zurcher as a
-forward-looking agent solving a dynamic programming problem. He then recovers the
-cost parameters from Zurcher's observed decisions by maximum likelihood.
+Harold Zurcher ran bus maintenance in Madison, Wisconsin. Every month he decided for each bus whether to keep the engine or replace it. Rust models him as a forward-looking agent and estimates the cost parameters from his decisions with the **nested fixed point (NFXP)** algorithm: an inner loop solves the Bellman equation, an outer loop maximizes the likelihood.
 
-The estimation method Rust introduced, the **nested fixed point (NFXP)
-algorithm**, became the workhorse of structural dynamic discrete choice. An
-*inner loop* solves the Bellman equation for each candidate parameter vector,
-and an *outer loop* maximizes the likelihood.
+I chose this paper because it is the standard first example of structural dynamic estimation, and Rust posts both the data and his code. The code is in GAUSS, so getting it to run in R is a real translation exercise.
 
-## Why this paper
-
-* **Foundational.** It is the standard first example of structural dynamic estimation in IO, labor and environmental economics.
-* **Fully public.** Rust distributes the original data and his GAUSS estimation code.
-* **A real translation exercise.** The original code is in GAUSS, a language few people now use. Getting it to work in R means reading old code, reconstructing the data steps, and re-implementing the numerical algorithm.
-
-## What is replicated and why
+## What I replicate
 
 | Exhibit | Content |
-|---|---|
-| **Table IX** | Structural estimates with 90 mileage states, for &beta; = 0.9999 and &beta; = 0, plus a likelihood-ratio test of myopia (&beta; = 0) |
-| **Table X**  | The same model on a finer grid of 175 states |
-| **Figure 3** | Estimated replacement probability P(replace &#124; x) under &beta; = 0.9999 and &beta; = 0, against the non-parametric hazard |
+|----|----|
+| **Table IX** | Estimates with 90 mileage states, β = 0.9999 and β = 0, plus an LR test of myopia |
+| **Table X** | Same model with 175 states |
+| **Figure 3** | Estimated P(replace \| x) under both β, against the data |
 
-Each table reports three bus samples: Groups 1&ndash;3, Group 4, and Groups 1&ndash;4.
-That gives 2 tables &times; 3 samples &times; 2 discount factors = **12 estimated models**.
-
-The proposal listed a wider set of exhibits (Tables VIII&ndash;XI, Figures 2&ndash;3). With the
-instructor's approval, the final project focuses on the subset above, for four reasons:
-
-1. **These are the paper's main results.** Table IX holds the headline estimates
-   of the replacement cost RC and the maintenance cost &theta;<sub>11</sub>. Its Panel C tests
-   whether Zurcher is forward-looking (&beta; = 0.9999) or myopic (&beta; = 0), which is
-   the central economic question. Table X checks that the answer does not depend on
-   how finely mileage is discretized. Figure 3 shows the same comparison graphically.
-2. **The results can be checked.** The published values for these exhibits are
-   available in public sources (Ferrall 2023). So every number we produce can be
-   compared with a published target, and a match is real evidence that the
-   replication succeeded.
-3. **One estimator covers all of them.** The 12 models share one data pipeline and
-   one NFXP estimator, so the project can go deep on the parts that matter: data
-   construction, the fixed point solver, and the likelihood.
-4. **The other exhibits need different machinery and have no public targets.**
-   Alternative cost functions, specification tests with lagged decisions, and
-   value-function plots each require extra model variants, and we could not find
-   their published values to verify against. They are natural extensions; the
-   code is written so a new cost function is a one-line change.
+Each table has three samples (Groups 1–3, Group 4, Groups 1–4), so there are **12 models** in total. With the instructor's approval I focus on these exhibits: they hold the paper's main result (is Zurcher forward-looking?), their published values are available to check against (Ferrall 2023), and one estimator produces all of them.
 
 # The original replication package
 
-Rust's archive is at <https://editorialexpress.com/jrust/nfxp.zip> (last updated
-2000&ndash;2008). It has two parts.
-
-**Data.** The data are 9 ASCII files, one per bus model and vintage. These
-files are copied unchanged into `raw_data/`.
+Rust's archive is at <https://editorialexpress.com/jrust/nfxp.zip>. The data are ASCII files, one per bus model, copied unchanged into `raw_data/`.
 
 ```{r raw-files}
 bus_groups   # the 8 groups used by Rust; Groups 1-4 enter Tables IX and X
 ```
 
-Each file is a single column of numbers. It is really a matrix, one column per
-bus, stacked bus after bus. The first 11 rows of each bus are a header: bus
-number, purchase date, the date and odometer reading of the 1st and 2nd engine
-replacement, and the start date. Monthly odometer readings follow.
+Each file is a single column of numbers. It is really a matrix stacked bus after bus: 11 header rows per bus (bus number, dates and odometer at each engine replacement), then the monthly odometer readings.
 
 ```{r raw-peek}
 raw4 <- read_bus_group(4)
@@ -108,85 +63,35 @@ dim(raw4)                 # 128 rows (11 header + 117 months) x 37 buses
 raw4[1:14, 1:4]           # header and first months for four buses
 ```
 
-**Code.** The code is about 40 GAUSS programs, run interactively: each one
-prompts the user for options at the console. The ones that matter here are:
+The code is about 40 GAUSS programs that ask for options at the console, so there is no single script to run. The ones that matter, and where they ended up in my R code:
 
-| GAUSS file | Role |
-|---|---|
-| `STORDAT.GPR` | Reads the raw files, discretizes mileage, and writes the estimation file `BDT.DAT` |
-| `SETUP.GPR`, `FUNCTION.G` | Chooses the cost function and starting values |
-| `CONTRACT.G`, `E.G` | Contraction operator and the conditional expectation over mileage |
-| `FFXP.G`, `PARTSOLV.G` | Fixed point "polyalgorithm": contraction steps, then Newton&ndash;Kantorovich |
-| `EVAL.G` | Log-likelihood and its analytic derivatives |
-| `NFXP.GPR` | Outer loop: BHHH optimization and standard errors |
+| GAUSS (Rust) | What it does | R (this project) |
+|----|----|----|
+| `STORDAT.GPR` | Reads raw files, discretizes mileage | `read_bus_group()`, `discretize_group()` in `R/data.R` |
+| `E.G` | Mileage transition | `transition_matrix()` |
+| `CONTRACT.G` | Bellman operator | `bellman()` |
+| `FFXP.G`, `PARTSOLV.G` | Fixed point: contraction, then Newton–Kantorovich | `solve_ev()` |
+| `EVAL.G` | Log-likelihood | `nfxp_loglik()` |
+| `NFXP.GPR` | BHHH outer loop and standard errors | `estimate_nfxp()` with `maxLik(method = "BHHH")` |
 
-# From GAUSS to R
+# What I had to translate or fix
 
-## How the pieces map
-
-| GAUSS (Rust) | R (this project) | Notes |
-|---|---|---|
-| `STORDAT.GPR` | `R/data.R`: `read_bus_group()`, `discretize_group()` | A `dplyr` pipeline (`mutate`, `lag`, `lead`) instead of GAUSS `do` loops |
-| `E.G` | `transition_matrix()` | An explicit n &times; n banded matrix instead of hand-coded shifts |
-| `CONTRACT.G` | `bellman()` | Log-sum-exp with a max shift for numerical stability |
-| `FFXP.G` + `PARTSOLV.G` | `solve_ev()` | Newton&ndash;Kantorovich via `solve()` |
-| `EVAL.G` | `nfxp_loglik()` | Returns per-observation log-likelihoods |
-| `NFXP.GPR` (BHHH) | `estimate_nfxp()` with `maxLik(method = "BHHH")` | The `maxLik` package replaces Rust's hand-written BHHH loop |
-
-We also consulted two Python implementations of the same model, `ruspy`
-(OpenSourceEconomics) and `econirl` (Rawat), and the replication notes of
-Ferrall (2023).
-
-## What had to be translated or fixed
-
-1. **Reading the data.** GAUSS `reshape(dt, 37, rows/37)'` turns the stacked
-   vector into a bus-by-month matrix. In R this is `matrix(v, ncol = n_bus)`,
-   because R fills matrices column by column.
-2. **Discretization details.** To match the published sample sizes and
-   transition probabilities exactly, we had to copy `STORDAT.GPR` line by line:
-   * it rounds mileage up into bins with `ceiling`;
-   * it drops the first month of each bus;
-   * it computes the increment in a replacement month as the new state itself.
-
-   Ferrall (2023) argues `floor` is the correct choice. Our code keeps both
-   (argument `rounding`), with `"ceiling"` as the default because it reproduces
-   the paper.
-3. **Units of the cost function.** In the archived `FUNCTION.G`, the linear cost
-   is `0.001 * c1 * ogrid`, where `ogrid` is mileage in *thousands* (0, 5, 10, ...).
-   The published &theta;<sub>11</sub> values, however, are reproduced only when x is the
-   *bin index* (0, 1, 2, ...), a factor of 5 apart. We pinned this down by
-   checking against the published Table IX. The scale also explains why
-   &theta;<sub>11</sub> roughly halves in Table X, where bins are half as wide.
-4. **The fixed point solver.** At &beta; = 0.9999, simple contraction iterations
-   converge extremely slowly: the error shrinks by only 0.01% per step. Like Rust,
-   we switch to Newton&ndash;Kantorovich steps. Each step needs the derivative of the
-   Bellman operator, which we derived and coded as a matrix. It then converges in
-   a handful of steps.
-5. **Optimizer tolerances.** With default settings, `maxLik` stopped early and
-   left RC off in the 4th digit. Tightening the tolerances (`bhhh_control` in
-   `R/nfxp.R`) fixed this.
-6. **Derivatives.** Rust coded analytic derivatives of the likelihood. We let
-   `maxLik` take numerical derivatives of the per-observation log-likelihood
-   instead. This is shorter and, as the tables show, gives the same standard
-   errors up to rounding.
+1.  **Reading the data.** GAUSS uses `reshape(dt, 37, rows/37)'`. In R it is `matrix(v, ncol = n_bus)`, since R fills matrices column by column.
+2.  **Discretization.** To get the published sample sizes I had to copy `STORDAT.GPR` line by line: it rounds mileage *up* (`ceiling`), drops each bus's first month, and sets the increment in a replacement month to the new state itself. Ferrall (2023) argues `floor` is correct, so the code has a `rounding` argument; `"ceiling"` is the default because it matches the paper.
+3.  **Cost function units.** `FUNCTION.G` measures mileage in thousands, but the published θ<sub>11</sub> only comes out when x is the bin index (0, 1, 2, ...). I found this by checking against Table IX.
+4.  **Fixed point solver.** At β = 0.9999 plain contraction is far too slow (the error shrinks 0.01% per step). Like Rust, I switch to Newton–Kantorovich steps, which need the derivative of the Bellman operator as a matrix.
+5.  **Optimizer tolerances.** With default settings `maxLik` stopped early and RC was off in the 4th digit. Tighter tolerances (`bhhh_control`) fixed it.
+6.  **Derivatives.** Rust codes analytic derivatives; I let `maxLik` take numerical ones. The standard errors still match.
 
 # Data
 
-## Building the estimation panel
-
-`discretize_group()` follows `STORDAT.GPR`:
-
-1. Mileage since the last replacement = odometer &minus; odometer at the last replacement.
-2. Discretize it into *n* bins on [0, 450,000] miles. With *n* = 90, each bin is 5,000 miles.
-3. Set *d<sub>t</sub>* = 1 if the engine is replaced in month *t*. Set *&Delta;x<sub>t</sub>* to the number of bins the bus moved up since the previous month.
+`discretize_group()` computes mileage since the last replacement, puts it into *n* bins on [0, 450,000] miles (5,000 miles each when *n* = 90), and records the replacement decision *d* and the bin increment *Δx*.
 
 ```{r discretize, eval = FALSE}
 ```
 
 ```{r pool, eval = FALSE}
 ```
-
-## The estimation samples
 
 ```{r data}
 samples <- list("1-3" = 1:3, "4" = 4, "1-4" = 1:4)
@@ -207,36 +112,28 @@ kbl(overview, caption = "Estimation samples (n = 90)",
   kable_styling(full_width = FALSE)
 ```
 
-The sample sizes match the paper: 3,864 bus-months for Groups 1&ndash;3, 4,292 for
-Group 4, and 8,156 for Groups 1&ndash;4. That is the first check that the data step
-is right.
+The sample sizes (3,864, 4,292 and 8,156 bus-months) are exactly the paper's, which is the first sign the data step is right.
 
 # Model and the NFXP algorithm
 
 ## The model
 
-The state *x* &isin; {1, &hellip;, n} is the mileage bin. Each month Zurcher keeps
-(*i* = 0) or replaces (*i* = 1) the engine:
+The state *x* ∈ {1, …, n} is the mileage bin. Each month Zurcher keeps (*i* = 0) or replaces (*i* = 1) the engine:
 
 $$
 u(x, i) = \begin{cases} -c(x) & i = 0 \text{ (keep)} \\ -RC - c(1) & i = 1 \text{ (replace)} \end{cases}
 \qquad c(x) = 0.001\,\theta_{11}\,(x-1),
 $$
 
-plus i.i.d. extreme-value shocks. When the engine is kept, mileage moves up *j*
-bins with probability &theta;<sub>3j</sub>. Replacement resets mileage to state 1. Because
-the shocks are logit, the expected value function solves
+plus extreme-value shocks. If kept, mileage moves up *j* bins with probability θ<sub>3j</sub>; replacing resets it to 1. The expected value function solves
 
 $$
 EV(x) = \sum_j \theta_{3j} \log\Big\{ \exp[-c(x+j) + \beta EV(x+j)] + \exp[-RC - c(1) + \beta EV(1)] \Big\},
 $$
 
-and the choice probabilities are logit:
-$P(\text{keep}\mid x) = \Lambda\big(-c(x) + \beta EV(x) + RC + c(1) - \beta EV(1)\big)$.
+and P(keep \| x) is a logit in the difference of the two choice values.
 
 ## Inner loop: solving the Bellman equation
-
-The transition matrix and the Bellman operator:
 
 ```{r transition, eval = FALSE}
 ```
@@ -244,19 +141,14 @@ The transition matrix and the Bellman operator:
 ```{r bellman, eval = FALSE}
 ```
 
-The fixed point solver. It runs a few contraction steps, then Newton&ndash;Kantorovich
-steps $EV \leftarrow EV - (I - T')^{-1}(EV - T(EV))$:
+`solve_ev()` runs 50 contraction steps, then Newton–Kantorovich steps $EV \leftarrow EV - (I - T')^{-1}(EV - T(EV))$:
 
 ```{r solve-ev, eval = FALSE}
 ```
 
 ## Outer loop: maximum likelihood
 
-Rust estimates the model in three stages:
-
-* **Stage 1.** &theta;<sub>3</sub> = sample frequencies of the mileage increments.
-* **Stage 2.** Partial likelihood $\sum_t \log P(d_t \mid x_t)$ over (RC, &theta;<sub>11</sub>), holding &theta;<sub>3</sub> fixed.
-* **Stage 3.** Full likelihood $\sum_t \log P(d_t \mid x_t) + \log \theta_{3,\Delta x_t}$, jointly over all parameters. Standard errors come from BHHH (the outer product of the per-observation scores).
+Rust estimates in three stages: (1) θ<sub>3</sub> = frequencies of the mileage increments; (2) RC and θ<sub>11</sub> from the partial likelihood $\sum_t \log P(d_t \mid x_t)$ with θ<sub>3</sub> fixed; (3) all parameters from the full likelihood, which adds $\log \theta_{3,\Delta x_t}$. Standard errors are BHHH.
 
 ```{r loglik, eval = FALSE}
 ```
@@ -266,8 +158,7 @@ Rust estimates the model in three stages:
 
 # Estimation
 
-This runs all 12 models. It takes about 2 minutes the first time; after that,
-the results are cached in `Rust1987_Replication_cache/`.
+All 12 models are estimated here (a few minutes the first time, then cached).
 
 ```{r estimate, cache = TRUE}
 runs <- expand.grid(n = c(90, 175), sample = names(samples), beta = c(0.9999, 0),
@@ -295,8 +186,7 @@ show_panel <- function(tab, caption) {
 
 # Results
 
-In all tables, "R" is our estimate and "Rust" is the published value. Standard
-errors are in parentheses.
+"R" is my estimate and "Rust" is the published value; standard errors in parentheses.
 
 ## Table IX: structural estimates, *n* = 90
 
@@ -312,9 +202,7 @@ kbl(lr9, caption = "Panel C: LR test of &beta; = 0 vs &beta; = 0.9999") |>
 
 ## Table X: structural estimates, *n* = 175
 
-Each bin is 2,571 miles, and monthly increments now span up to four bins, so
-there are more transition parameters. Because a bin is about half as wide,
-&theta;<sub>11</sub> is about half its *n* = 90 value.
+Bins are now about half as wide, so θ<sub>11</sub> is about half its *n* = 90 value and there are more transition parameters.
 
 ```{r table10}
 show_panel(compare_panel(fits, paper, 175, 0.9999), "Panel A: &beta; = 0.9999")
@@ -328,13 +216,7 @@ kbl(lr10, caption = "Panel C: LR test of &beta; = 0 vs &beta; = 0.9999") |>
 
 ## Figure 3: estimated replacement probability
 
-The curves are the model-implied P(replace | x) at the *n* = 90 estimates. The
-points are the non-parametric hazard: the share of bus-months in each mileage
-bin in which the engine was replaced. Point size shows the number of
-observations in the bin.
-
-The paper's figure does not state which sample it uses. We plot Groups 1&ndash;4;
-to plot another sample, change `fig_sample`.
+Lines are the model's P(replace \| x) at the *n* = 90 estimates. Points are the share of bus-months replaced in each mileage bin (size = number of bus-months). The paper does not say which sample it plots; I use Groups 1–4 (change `fig_sample` for another one).
 
 ```{r figure3, fig.width = 8, fig.height = 5}
 fig_sample <- "1-4"
@@ -362,32 +244,28 @@ ggplot(curves, aes(miles, prob)) +
   theme(legend.position = "bottom", legend.box = "vertical")
 ```
 
-Both models fit the data well below about 300,000 miles. Beyond that, the myopic
-model's hazard rises much more steeply. A myopic manager only compares this
-month's maintenance cost with RC, so a high &theta;<sub>11</sub> is needed to rationalize
-replacements. That makes the hazard explode at high mileage.
+Both models fit well below about 300,000 miles. Above that the myopic hazard rises much faster: a myopic manager only weighs this month's cost against RC, so it needs a large θ<sub>11</sub> to explain the replacements.
 
 # Replication assessment
 
-**Did it replicate as-is?** The *numbers* replicate. The *code* did not run as-is:
-it needed the additional steps described in the GAUSS-to-R section above.
+**Did it replicate as-is?** The numbers yes, the code no: it took the extra steps in Section 3.
 
-* **Point estimates.** RC, &theta;<sub>11</sub> and the transition probabilities match the published values to the reported precision in all 12 models. Log-likelihoods agree to within 0.03.
-* **Standard errors.** They match to two or three significant digits, with BHHH standard errors computed as in Rust's code.
-* **Myopia test.** &beta; = 0.9999 fits better in every sample. Myopia is rejected at the 5% level for Groups 1&ndash;3 and Groups 1&ndash;4, and is marginal for Group 4 (p &asymp; 0.05). This matches Rust's Panel C.
-* **Two typos in the published numbers.** In both cases our estimate differs from the printed value only by a dropped or transposed digit:
-    * Table IX, Group 4, &beta; = 0: we get RC = 7.6358. Ferrall (2023) transcribes it as 7.6538, while `econirl` uses 7.6358.
-    * Table X, Group 4, &beta; = 0.9999: Rust prints RC = 10.896, and we get 10.0896.
-* **Remaining caveat.** Matching the paper requires reproducing Rust's `ceiling` discretization, which Ferrall (2023) argues is a coding slip. To check robustness, use `load_bus_data(..., rounding = "floor")`.
+- **Estimates.** RC, θ<sub>11</sub> and the transition probabilities match the published values in all 12 models; log-likelihoods are within 0.03.
+- **Standard errors.** Match to two or three significant digits.
+- **Myopia test.** β = 0.9999 fits better everywhere. Myopia is rejected at 5% for Groups 1–3 and 1–4 and is borderline for Group 4 (p ≈ 0.05), as in Rust's Panel C.
+- **Two typos in the published numbers**, each a dropped or swapped digit:
+  - Table IX, Group 4, β = 0: I get RC = 7.6358. Ferrall (2023) has 7.6538; `econirl` uses 7.6358.
+  - Table X, Group 4, β = 0.9999: Rust prints RC = 10.896; I get 10.0896.
+- **Caveat.** Matching the paper needs Rust's `ceiling` rounding, which Ferrall (2023) calls a coding slip. `load_bus_data(..., rounding = "floor")` gives the robustness check.
 
 # References
 
-* Rust, J. (1987). Optimal replacement of GMC bus engines: An empirical model of Harold Zurcher. *Econometrica*, 55(5), 999&ndash;1033. <https://doi.org/10.2307/1911259>
-* Rust, J. (2000). *Nested Fixed Point Algorithm Documentation Manual*, version 6. GAUSS code and data: <https://editorialexpress.com/jrust/nfxp.zip>
-* Ferrall, C. (2023). Was Harold Zurcher myopic after all? Replicating Rust's engine replacement estimates. <https://ferrall.github.io/OODP/Rust1987.html>
-* `ruspy` (OpenSourceEconomics): <https://github.com/OpenSourceEconomics/ruspy>
-* `econirl` (Rawat): <https://github.com/rawatpranjal/EconIRL>
-* Henningsen, A. and Toomet, O. (2011). maxLik: A package for maximum likelihood estimation in R. *Computational Statistics*, 26(3), 443&ndash;458.
+- Rust, J. (1987). Optimal replacement of GMC bus engines: An empirical model of Harold Zurcher. *Econometrica*, 55(5), 999–1033. <https://doi.org/10.2307/1911259>
+- Rust, J. (2000). *Nested Fixed Point Algorithm Documentation Manual*, version 6. GAUSS code and data: <https://editorialexpress.com/jrust/nfxp.zip>
+- Ferrall, C. (2023). Was Harold Zurcher myopic after all? Replicating Rust's engine replacement estimates. <https://ferrall.github.io/OODP/Rust1987.html>
+- `ruspy` (OpenSourceEconomics): <https://github.com/OpenSourceEconomics/ruspy>
+- `econirl` (Rawat): <https://github.com/rawatpranjal/EconIRL>
+- Henningsen, A. and Toomet, O. (2011). maxLik: A package for maximum likelihood estimation in R. *Computational Statistics*, 26(3), 443–458.
 
 # Session information
 

@@ -1,10 +1,8 @@
 # data.R
-# Read Rust's raw bus files and make the estimation panel.
-# This follows Rust's STORDAT.GPR step by step.
-
+# Read Rust's raw bus files and make the estimation panel.(STORDAT.GRP)
 pacman::p_load(tidyverse)
 
-# the 8 bus groups (see raw_data/README)
+# the 8 bus groups 
 bus_groups <- tibble(
   group = 1:8,
   file  = c("g870.asc", "rt50.asc", "t8h203.asc", "a530875.asc",
@@ -16,10 +14,7 @@ bus_groups <- tibble(
 )
 
 ## ---- read-raw ----
-# Each .asc file is one long column. It is really a matrix stacked bus by bus,
-# so I turn it back into a matrix with one column per bus.
-# Rows 1-11 = header (row 6 and row 9 = odometer at 1st and 2nd replacement),
-# rows 12+ = monthly odometer readings.
+# Each .asc file is one long column. It is really a matrix stacked bus by bus, so I turn it back into a matrix with one column per bus.
 read_bus_group <- function(g, dir = "raw_data") {
   v <- scan(file.path(dir, bus_groups$file[g]), quiet = TRUE)
   raw <- matrix(v, ncol = bus_groups$n_bus[g])
@@ -28,11 +23,6 @@ read_bus_group <- function(g, dir = "raw_data") {
 
 ## ---- discretize ----
 # From the raw matrix to one row per bus-month:
-#   x  = mileage bin since last replacement (1, ..., n)
-#   d  = 1 if the engine is replaced this month
-#   dx = how many bins the bus moved up since last month
-# rounding = "ceiling" is what Rust's code does (and gives his tables),
-# "floor" is the fix suggested by Ferrall (2023).
 discretize_group <- function(raw, g, n = 90, omax = 450000, rounding = "ceiling") {
   T_months <- nrow(raw) - 11
 

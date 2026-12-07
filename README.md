@@ -22,7 +22,7 @@ approval:
 * Their published values are available, so every number can be checked against a target.
 * One estimator produces all of them.
 
-Section 1.3 of the report explains this choice in full.
+Section 1.2 of the report explains this choice.
 
 ## Folder structure
 
@@ -48,7 +48,7 @@ Rust-Replication/
 | File | Task |
 |---|---|
 | `R/data.R` | `read_bus_group()` reads one raw `.asc` file into a month × bus matrix. `discretize_group()` turns it into the estimation panel: mileage since replacement, mileage bin `x`, replacement decision `d`, and mileage increment `dx`. It is a line-by-line port of Rust's `STORDAT.GPR`. `load_bus_data()` pools several bus groups. |
-| `R/nfxp.R` | `transition_matrix()` builds the mileage transition matrix. `bellman()` is the Bellman operator. `solve_ev()` solves the fixed point using contraction plus Newton–Kantorovich steps. `make_loglik()` returns the per-observation log-likelihood. `estimate_nfxp()` runs Rust's three-stage estimator with BHHH from the `maxLik` package. `fitted_hazard()` gives P(replace \| x). |
+| `R/nfxp.R` | `transition_matrix()` builds the mileage transition matrix. `bellman()` is the Bellman operator. `solve_ev()` solves the fixed point using contraction plus Newton–Kantorovich steps. `nfxp_loglik()` returns the per-observation log-likelihood. `estimate_nfxp()` runs Rust's three-stage estimator with BHHH from the `maxLik` package. `fitted_hazard()` gives P(replace \| x). |
 | `R/tables.R` | `compare_panel()` and `lr_panel()` put our estimates next to the published ones. |
 | `Rust1987_Replication.Rmd` | Sources the three scripts above, runs all estimations, and produces every table and figure. |
 
@@ -58,13 +58,13 @@ Rust-Replication/
    all file paths are relative to the project folder.
 2. Install the required packages (once):
    ```r
-   install.packages(c("maxLik", "ggplot2", "kableExtra", "rmarkdown", "knitr"))
+   install.packages(c("pacman", "tidyverse", "maxLik", "kableExtra", "rmarkdown", "knitr"))
    ```
 3. Open `Rust1987_Replication.Rmd` and click **Knit**.
 
 You do not need to run the scripts in `R/` separately; the Rmd sources them in
 its `setup` chunk, in the order `data.R`, `nfxp.R`, `tables.R`. The first knit
-takes about 2 minutes, mostly the *n* = 175 models. The estimates are then
+takes about 4 minutes, mostly the *n* = 175 models. The estimates are then
 cached in `Rust1987_Replication_cache/`; delete that folder to re-estimate from
 scratch.
 

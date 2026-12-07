@@ -1808,36 +1808,19 @@ in R</h3>
 <p>Rust, J. (1987). “Optimal Replacement of GMC Bus Engines: An
 Empirical Model of Harold Zurcher.” <em>Econometrica</em>, 55(5),
 999–1033. <a href="https://doi.org/10.2307/1911259">doi:10.2307/1911259</a></p>
-<p>Harold Zurcher was the superintendent of maintenance at the Madison
-(Wisconsin) Metropolitan Bus Company. Each month he decided, bus by bus,
-whether to keep running the current engine or to replace it. Keeping an
-old engine means rising maintenance costs; replacing it costs a lot up
-front. Rust models Zurcher as a forward-looking agent solving a dynamic
-programming problem. He then recovers the cost parameters from Zurcher’s
-observed decisions by maximum likelihood.</p>
-<p>The estimation method Rust introduced, the <strong>nested fixed point
-(NFXP) algorithm</strong>, became the workhorse of structural dynamic
-discrete choice. An <em>inner loop</em> solves the Bellman equation for
-each candidate parameter vector, and an <em>outer loop</em> maximizes
-the likelihood.</p>
+<p>Harold Zurcher ran bus maintenance in Madison, Wisconsin. Every month
+he decided for each bus whether to keep the engine or replace it. Rust
+models him as a forward-looking agent and estimates the cost parameters
+from his decisions with the <strong>nested fixed point (NFXP)</strong>
+algorithm: an inner loop solves the Bellman equation, an outer loop
+maximizes the likelihood.</p>
+<p>I chose this paper because it is the standard first example of
+structural dynamic estimation, and Rust posts both the data and his
+code. The code is in GAUSS, so getting it to run in R is a real
+translation exercise.</p>
 </div>
-<div id="why-this-paper" class="section level2" number="1.2">
-<h2><span class="header-section-number">1.2</span> Why this paper</h2>
-<ul>
-<li><strong>Foundational.</strong> It is the standard first example of
-structural dynamic estimation in IO, labor and environmental
-economics.</li>
-<li><strong>Fully public.</strong> Rust distributes the original data
-and his GAUSS estimation code.</li>
-<li><strong>A real translation exercise.</strong> The original code is
-in GAUSS, a language few people now use. Getting it to work in R means
-reading old code, reconstructing the data steps, and re-implementing the
-numerical algorithm.</li>
-</ul>
-</div>
-<div id="what-is-replicated-and-why" class="section level2" number="1.3">
-<h2><span class="header-section-number">1.3</span> What is replicated
-and why</h2>
+<div id="what-i-replicate" class="section level2" number="1.2">
+<h2><span class="header-section-number">1.2</span> What I replicate</h2>
 <table>
 <colgroup>
 <col width="50%" />
@@ -1852,58 +1835,32 @@ and why</h2>
 <tbody>
 <tr>
 <td><strong>Table IX</strong></td>
-<td>Structural estimates with 90 mileage states, for β = 0.9999 and β =
-0, plus a likelihood-ratio test of myopia (β = 0)</td>
+<td>Estimates with 90 mileage states, β = 0.9999 and β = 0, plus an LR
+test of myopia</td>
 </tr>
 <tr>
 <td><strong>Table X</strong></td>
-<td>The same model on a finer grid of 175 states</td>
+<td>Same model with 175 states</td>
 </tr>
 <tr>
 <td><strong>Figure 3</strong></td>
-<td>Estimated replacement probability P(replace | x) under β = 0.9999
-and β = 0, against the non-parametric hazard</td>
+<td>Estimated P(replace | x) under both β, against the data</td>
 </tr>
 </tbody>
 </table>
-<p>Each table reports three bus samples: Groups 1–3, Group 4, and Groups
-1–4. That gives 2 tables × 3 samples × 2 discount factors = <strong>12
-estimated models</strong>.</p>
-<p>The proposal listed a wider set of exhibits (Tables VIII–XI, Figures
-2–3). With the instructor’s approval, the final project focuses on the
-subset above, for four reasons:</p>
-<ol style="list-style-type: decimal">
-<li><strong>These are the paper’s main results.</strong> Table IX holds
-the headline estimates of the replacement cost RC and the maintenance
-cost θ<sub>11</sub>. Its Panel C tests whether Zurcher is
-forward-looking (β = 0.9999) or myopic (β = 0), which is the central
-economic question. Table X checks that the answer does not depend on how
-finely mileage is discretized. Figure 3 shows the same comparison
-graphically.</li>
-<li><strong>The results can be checked.</strong> The published values
-for these exhibits are available in public sources (Ferrall 2023). So
-every number we produce can be compared with a published target, and a
-match is real evidence that the replication succeeded.</li>
-<li><strong>One estimator covers all of them.</strong> The 12 models
-share one data pipeline and one NFXP estimator, so the project can go
-deep on the parts that matter: data construction, the fixed point
-solver, and the likelihood.</li>
-<li><strong>The other exhibits need different machinery and have no
-public targets.</strong> Alternative cost functions, specification tests
-with lagged decisions, and value-function plots each require extra model
-variants, and we could not find their published values to verify
-against. They are natural extensions; the code is written so a new cost
-function is a one-line change.</li>
-</ol>
+<p>Each table has three samples (Groups 1–3, Group 4, Groups 1–4), so
+there are <strong>12 models</strong> in total. With the instructor’s
+approval I focus on these exhibits: they hold the paper’s main result
+(is Zurcher forward-looking?), their published values are available to
+check against (Ferrall 2023), and one estimator produces all of
+them.</p>
 </div>
 </div>
 <div id="the-original-replication-package" class="section level1" number="2">
 <h1><span class="header-section-number">2</span> The original
 replication package</h1>
-<p>Rust’s archive is at <a href="https://editorialexpress.com/jrust/nfxp.zip" class="uri">https://editorialexpress.com/jrust/nfxp.zip</a> (last
-updated 2000–2008). It has two parts.</p>
-<p><strong>Data.</strong> The data are 9 ASCII files, one per bus model
-and vintage. These files are copied unchanged into
+<p>Rust’s archive is at <a href="https://editorialexpress.com/jrust/nfxp.zip" class="uri">https://editorialexpress.com/jrust/nfxp.zip</a>. The data
+are ASCII files, one per bus model, copied unchanged into
 <code>raw_data/</code>.</p>
 <pre class="r"><code>bus_groups   # the 8 groups used by Rust; Groups 1-4 enter Tables IX and X</code></pre>
 <pre><code>## # A tibble: 8 × 4
@@ -1917,11 +1874,10 @@ and vintage. These files are copied unchanged into
 ## 6     6 a452372.asc    18 1972 GMC A4523   
 ## 7     7 a452374.asc    10 1974 GMC A4523   
 ## 8     8 a530874.asc    12 1974 GMC A5308</code></pre>
-<p>Each file is a single column of numbers. It is really a matrix, one
-column per bus, stacked bus after bus. The first 11 rows of each bus are
-a header: bus number, purchase date, the date and odometer reading of
-the 1st and 2nd engine replacement, and the start date. Monthly odometer
-readings follow.</p>
+<p>Each file is a single column of numbers. It is really a matrix
+stacked bus after bus: 11 header rows per bus (bus number, dates and
+odometer at each engine replacement), then the monthly odometer
+readings.</p>
 <pre class="r"><code>raw4 &lt;- read_bus_group(4)
 dim(raw4)                 # 128 rows (11 header + 117 months) x 37 buses</code></pre>
 <pre><code>## [1] 128  37</code></pre>
@@ -1941,56 +1897,9 @@ dim(raw4)                 # 128 rows (11 header + 117 months) x 37 buses</code><
 ## [12,]   2353  129   3246    532
 ## [13,]   6299 4372   8016   5916
 ## [14,]  10479 9064  12892  10924</code></pre>
-<p><strong>Code.</strong> The code is about 40 GAUSS programs, run
-interactively: each one prompts the user for options at the console. The
-ones that matter here are:</p>
-<table>
-<colgroup>
-<col width="50%" />
-<col width="50%" />
-</colgroup>
-<thead>
-<tr>
-<th>GAUSS file</th>
-<th>Role</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>STORDAT.GPR</code></td>
-<td>Reads the raw files, discretizes mileage, and writes the estimation
-file <code>BDT.DAT</code></td>
-</tr>
-<tr>
-<td><code>SETUP.GPR</code>, <code>FUNCTION.G</code></td>
-<td>Chooses the cost function and starting values</td>
-</tr>
-<tr>
-<td><code>CONTRACT.G</code>, <code>E.G</code></td>
-<td>Contraction operator and the conditional expectation over
-mileage</td>
-</tr>
-<tr>
-<td><code>FFXP.G</code>, <code>PARTSOLV.G</code></td>
-<td>Fixed point “polyalgorithm”: contraction steps, then
-Newton–Kantorovich</td>
-</tr>
-<tr>
-<td><code>EVAL.G</code></td>
-<td>Log-likelihood and its analytic derivatives</td>
-</tr>
-<tr>
-<td><code>NFXP.GPR</code></td>
-<td>Outer loop: BHHH optimization and standard errors</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div id="from-gauss-to-r" class="section level1" number="3">
-<h1><span class="header-section-number">3</span> From GAUSS to R</h1>
-<div id="how-the-pieces-map" class="section level2" number="3.1">
-<h2><span class="header-section-number">3.1</span> How the pieces
-map</h2>
+<p>The code is about 40 GAUSS programs that ask for options at the
+console, so there is no single script to run. The ones that matter, and
+where they ended up in my R code:</p>
 <table>
 <colgroup>
 <col width="33%" />
@@ -2000,117 +1909,84 @@ map</h2>
 <thead>
 <tr>
 <th>GAUSS (Rust)</th>
+<th>What it does</th>
 <th>R (this project)</th>
-<th>Notes</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>STORDAT.GPR</code></td>
-<td><code>R/data.R</code>: <code>read_bus_group()</code>,
-<code>discretize_group()</code></td>
-<td>A <code>dplyr</code> pipeline (<code>mutate</code>,
-<code>lag</code>, <code>lead</code>) instead of GAUSS <code>do</code>
-loops</td>
+<td>Reads raw files, discretizes mileage</td>
+<td><code>read_bus_group()</code>, <code>discretize_group()</code> in
+<code>R/data.R</code></td>
 </tr>
 <tr>
 <td><code>E.G</code></td>
+<td>Mileage transition</td>
 <td><code>transition_matrix()</code></td>
-<td>An explicit n × n banded matrix instead of hand-coded shifts</td>
 </tr>
 <tr>
 <td><code>CONTRACT.G</code></td>
+<td>Bellman operator</td>
 <td><code>bellman()</code></td>
-<td>Log-sum-exp with a max shift for numerical stability</td>
 </tr>
 <tr>
-<td><code>FFXP.G</code> + <code>PARTSOLV.G</code></td>
+<td><code>FFXP.G</code>, <code>PARTSOLV.G</code></td>
+<td>Fixed point: contraction, then Newton–Kantorovich</td>
 <td><code>solve_ev()</code></td>
-<td>Newton–Kantorovich via <code>solve()</code></td>
 </tr>
 <tr>
 <td><code>EVAL.G</code></td>
+<td>Log-likelihood</td>
 <td><code>nfxp_loglik()</code></td>
-<td>Returns per-observation log-likelihoods</td>
 </tr>
 <tr>
-<td><code>NFXP.GPR</code> (BHHH)</td>
+<td><code>NFXP.GPR</code></td>
+<td>BHHH outer loop and standard errors</td>
 <td><code>estimate_nfxp()</code> with
 <code>maxLik(method = &quot;BHHH&quot;)</code></td>
-<td>The <code>maxLik</code> package replaces Rust’s hand-written BHHH
-loop</td>
 </tr>
 </tbody>
 </table>
-<p>We also consulted two Python implementations of the same model,
-<code>ruspy</code> (OpenSourceEconomics) and <code>econirl</code>
-(Rawat), and the replication notes of Ferrall (2023).</p>
 </div>
-<div id="what-had-to-be-translated-or-fixed" class="section level2" number="3.2">
-<h2><span class="header-section-number">3.2</span> What had to be
-translated or fixed</h2>
+<div id="what-i-had-to-translate-or-fix" class="section level1" number="3">
+<h1><span class="header-section-number">3</span> What I had to translate
+or fix</h1>
 <ol style="list-style-type: decimal">
-<li><strong>Reading the data.</strong> GAUSS
-<code>reshape(dt, 37, rows/37)&#39;</code> turns the stacked vector into a
-bus-by-month matrix. In R this is <code>matrix(v, ncol = n_bus)</code>,
-because R fills matrices column by column.</li>
-<li><strong>Discretization details.</strong> To match the published
-sample sizes and transition probabilities exactly, we had to copy
-<code>STORDAT.GPR</code> line by line:
-<ul>
-<li>it rounds mileage up into bins with <code>ceiling</code>;</li>
-<li>it drops the first month of each bus;</li>
-<li>it computes the increment in a replacement month as the new state
-itself.</li>
-</ul>
-Ferrall (2023) argues <code>floor</code> is the correct choice. Our code
-keeps both (argument <code>rounding</code>), with <code>&quot;ceiling&quot;</code>
-as the default because it reproduces the paper.</li>
-<li><strong>Units of the cost function.</strong> In the archived
-<code>FUNCTION.G</code>, the linear cost is
-<code>0.001 * c1 * ogrid</code>, where <code>ogrid</code> is mileage in
-<em>thousands</em> (0, 5, 10, …). The published θ<sub>11</sub> values,
-however, are reproduced only when x is the <em>bin index</em> (0, 1, 2,
-…), a factor of 5 apart. We pinned this down by checking against the
-published Table IX. The scale also explains why θ<sub>11</sub> roughly
-halves in Table X, where bins are half as wide.</li>
-<li><strong>The fixed point solver.</strong> At β = 0.9999, simple
-contraction iterations converge extremely slowly: the error shrinks by
-only 0.01% per step. Like Rust, we switch to Newton–Kantorovich steps.
-Each step needs the derivative of the Bellman operator, which we derived
-and coded as a matrix. It then converges in a handful of steps.</li>
-<li><strong>Optimizer tolerances.</strong> With default settings,
-<code>maxLik</code> stopped early and left RC off in the 4th digit.
-Tightening the tolerances (<code>bhhh_control</code> in
-<code>R/nfxp.R</code>) fixed this.</li>
-<li><strong>Derivatives.</strong> Rust coded analytic derivatives of the
-likelihood. We let <code>maxLik</code> take numerical derivatives of the
-per-observation log-likelihood instead. This is shorter and, as the
-tables show, gives the same standard errors up to rounding.</li>
+<li><strong>Reading the data.</strong> GAUSS uses
+<code>reshape(dt, 37, rows/37)&#39;</code>. In R it is
+<code>matrix(v, ncol = n_bus)</code>, since R fills matrices column by
+column.</li>
+<li><strong>Discretization.</strong> To get the published sample sizes I
+had to copy <code>STORDAT.GPR</code> line by line: it rounds mileage
+<em>up</em> (<code>ceiling</code>), drops each bus’s first month, and
+sets the increment in a replacement month to the new state itself.
+Ferrall (2023) argues <code>floor</code> is correct, so the code has a
+<code>rounding</code> argument; <code>&quot;ceiling&quot;</code> is the default
+because it matches the paper.</li>
+<li><strong>Cost function units.</strong> <code>FUNCTION.G</code>
+measures mileage in thousands, but the published θ<sub>11</sub> only
+comes out when x is the bin index (0, 1, 2, …). I found this by checking
+against Table IX.</li>
+<li><strong>Fixed point solver.</strong> At β = 0.9999 plain contraction
+is far too slow (the error shrinks 0.01% per step). Like Rust, I switch
+to Newton–Kantorovich steps, which need the derivative of the Bellman
+operator as a matrix.</li>
+<li><strong>Optimizer tolerances.</strong> With default settings
+<code>maxLik</code> stopped early and RC was off in the 4th digit.
+Tighter tolerances (<code>bhhh_control</code>) fixed it.</li>
+<li><strong>Derivatives.</strong> Rust codes analytic derivatives; I let
+<code>maxLik</code> take numerical ones. The standard errors still
+match.</li>
 </ol>
-</div>
 </div>
 <div id="data" class="section level1" number="4">
 <h1><span class="header-section-number">4</span> Data</h1>
-<div id="building-the-estimation-panel" class="section level2" number="4.1">
-<h2><span class="header-section-number">4.1</span> Building the
-estimation panel</h2>
-<p><code>discretize_group()</code> follows <code>STORDAT.GPR</code>:</p>
-<ol style="list-style-type: decimal">
-<li>Mileage since the last replacement = odometer − odometer at the last
-replacement.</li>
-<li>Discretize it into <em>n</em> bins on [0, 450,000] miles. With
-<em>n</em> = 90, each bin is 5,000 miles.</li>
-<li>Set <em>d<sub>t</sub></em> = 1 if the engine is replaced in month
-<em>t</em>. Set <em>Δx<sub>t</sub></em> to the number of bins the bus
-moved up since the previous month.</li>
-</ol>
+<p><code>discretize_group()</code> computes mileage since the last
+replacement, puts it into <em>n</em> bins on [0, 450,000] miles (5,000
+miles each when <em>n</em> = 90), and records the replacement decision
+<em>d</em> and the bin increment <em>Δx</em>.</p>
 <pre class="r"><code># From the raw matrix to one row per bus-month:
-#   x  = mileage bin since last replacement (1, ..., n)
-#   d  = 1 if the engine is replaced this month
-#   dx = how many bins the bus moved up since last month
-# rounding = &quot;ceiling&quot; is what Rust&#39;s code does (and gives his tables),
-# &quot;floor&quot; is the fix suggested by Ferrall (2023).
 discretize_group &lt;- function(raw, g, n = 90, omax = 450000, rounding = &quot;ceiling&quot;) {
   T_months &lt;- nrow(raw) - 11
 
@@ -2151,10 +2027,6 @@ load_bus_data &lt;- function(groups, n = 90, ...) {
     list_rbind()
   return(panel)
 }</code></pre>
-</div>
-<div id="the-estimation-samples" class="section level2" number="4.2">
-<h2><span class="header-section-number">4.2</span> The estimation
-samples</h2>
 <pre class="r"><code>samples &lt;- list(&quot;1-3&quot; = 1:3, &quot;4&quot; = 4, &quot;1-4&quot; = 1:4)
 panel   &lt;- lapply(samples, load_bus_data, n = 90)
 head(panel[[&quot;4&quot;]])</code></pre>
@@ -2256,10 +2128,8 @@ Groups 1-4
 </tr>
 </tbody>
 </table>
-<p>The sample sizes match the paper: 3,864 bus-months for Groups 1–3,
-4,292 for Group 4, and 8,156 for Groups 1–4. That is the first check
-that the data step is right.</p>
-</div>
+<p>The sample sizes (3,864, 4,292 and 8,156 bus-months) are exactly the
+paper’s, which is the first sign the data step is right.</p>
 </div>
 <div id="model-and-the-nfxp-algorithm" class="section level1" number="5">
 <h1><span class="header-section-number">5</span> Model and the NFXP
@@ -2274,24 +2144,20 @@ u(x, i) = \begin{cases} -c(x) &amp; i = 0 \text{ (keep)} \\ -RC - c(1)
 &amp; i = 1 \text{ (replace)} \end{cases}
 \qquad c(x) = 0.001\,\theta_{11}\,(x-1),
 \]</span></p>
-<p>plus i.i.d. extreme-value shocks. When the engine is kept, mileage
-moves up <em>j</em> bins with probability θ<sub>3j</sub>. Replacement
-resets mileage to state 1. Because the shocks are logit, the expected
+<p>plus extreme-value shocks. If kept, mileage moves up <em>j</em> bins
+with probability θ<sub>3j</sub>; replacing resets it to 1. The expected
 value function solves</p>
 <p><span class="math display">\[
 EV(x) = \sum_j \theta_{3j} \log\Big\{ \exp[-c(x+j) + \beta EV(x+j)] +
 \exp[-RC - c(1) + \beta EV(1)] \Big\},
 \]</span></p>
-<p>and the choice probabilities are logit: <span class="math inline">\(P(\text{keep}\mid x) = \Lambda\big(-c(x) + \beta
-EV(x) + RC + c(1) - \beta EV(1)\big)\)</span>.</p>
+<p>and P(keep | x) is a logit in the difference of the two choice
+values.</p>
 </div>
 <div id="inner-loop-solving-the-bellman-equation" class="section level2" number="5.2">
 <h2><span class="header-section-number">5.2</span> Inner loop: solving
 the Bellman equation</h2>
-<p>The transition matrix and the Bellman operator:</p>
-<pre class="r"><code># n x n transition matrix when the engine is kept.
-# The last state n is absorbing, so anything past n stays at n.
-transition_matrix &lt;- function(p, n) {
+<pre class="r"><code>transition_matrix &lt;- function(p, n) {
   P &lt;- matrix(0, n, n)
   for (i in 1:n) {
     for (j in 1:length(p)) {
@@ -2312,7 +2178,7 @@ bellman &lt;- function(ev, cost, RC, beta, P) {
   p_keep &lt;- 1 / (1 + exp(v_repl - v_keep))
   return(list(ev = ev_new, p_keep = p_keep))
 }</code></pre>
-<p>The fixed point solver. It runs a few contraction steps, then
+<p><code>solve_ev()</code> runs 50 contraction steps, then
 Newton–Kantorovich steps <span class="math inline">\(EV \leftarrow EV -
 (I - T&#39;)^{-1}(EV - T(EV))\)</span>:</p>
 <pre class="r"><code># Solve the fixed point EV = T(EV)
@@ -2344,22 +2210,13 @@ solve_ev &lt;- function(cost, RC, beta, P, ev = rep(0, nrow(P)), tol = 1e-12) {
 <div id="outer-loop-maximum-likelihood" class="section level2" number="5.3">
 <h2><span class="header-section-number">5.3</span> Outer loop: maximum
 likelihood</h2>
-<p>Rust estimates the model in three stages:</p>
-<ul>
-<li><strong>Stage 1.</strong> θ<sub>3</sub> = sample frequencies of the
-mileage increments.</li>
-<li><strong>Stage 2.</strong> Partial likelihood <span class="math inline">\(\sum_t \log P(d_t \mid x_t)\)</span> over (RC,
-θ<sub>11</sub>), holding θ<sub>3</sub> fixed.</li>
-<li><strong>Stage 3.</strong> Full likelihood <span class="math inline">\(\sum_t \log P(d_t \mid x_t) + \log
-\theta_{3,\Delta x_t}\)</span>, jointly over all parameters. Standard
-errors come from BHHH (the outer product of the per-observation
-scores).</li>
-</ul>
-<pre class="r"><code># Log-likelihood of every observation (BHHH in maxLik needs one value per obs).
-#   full = FALSE: partial likelihood, theta = (RC, theta1), p fixed at p_fixed
-#   full = TRUE : full likelihood, theta = (RC, theta1, p0, p1, ...)
-#   (maxLik does not allow an argument called beta here, so it is called discount)
-nfxp_loglik &lt;- function(theta, data, n_states, discount, p_fixed, full = FALSE) {
+<p>Rust estimates in three stages: (1) θ<sub>3</sub> = frequencies of
+the mileage increments; (2) RC and θ<sub>11</sub> from the partial
+likelihood <span class="math inline">\(\sum_t \log P(d_t \mid
+x_t)\)</span> with θ<sub>3</sub> fixed; (3) all parameters from the full
+likelihood, which adds <span class="math inline">\(\log \theta_{3,\Delta
+x_t}\)</span>. Standard errors are BHHH.</p>
+<pre class="r"><code>nfxp_loglik &lt;- function(theta, data, n_states, discount, p_fixed, full = FALSE) {
   if (full) {
     p &lt;- theta[-(1:2)]
     p &lt;- c(p, 1 - sum(p))     # the last p is 1 minus the others
@@ -2416,9 +2273,8 @@ estimate_nfxp &lt;- function(data, n = 90, beta = 0.9999, start = c(RC = 10, the
 </div>
 <div id="estimation" class="section level1" number="6">
 <h1><span class="header-section-number">6</span> Estimation</h1>
-<p>This runs all 12 models. It takes about 2 minutes the first time;
-after that, the results are cached in
-<code>Rust1987_Replication_cache/</code>.</p>
+<p>All 12 models are estimated here (a few minutes the first time, then
+cached).</p>
 <pre class="r"><code>runs &lt;- expand.grid(n = c(90, 175), sample = names(samples), beta = c(0.9999, 0),
                     stringsAsFactors = FALSE)
 fits &lt;- list()
@@ -2431,8 +2287,8 @@ stopifnot(all(sapply(fits, `[[`, &quot;converged&quot;)))   # every model conver
 </div>
 <div id="results" class="section level1" number="7">
 <h1><span class="header-section-number">7</span> Results</h1>
-<p>In all tables, “R” is our estimate and “Rust” is the published value.
-Standard errors are in parentheses.</p>
+<p>“R” is my estimate and “Rust” is the published value; standard errors
+in parentheses.</p>
 <div id="table-ix-structural-estimates-n-90" class="section level2" number="7.1">
 <h2><span class="header-section-number">7.1</span> Table IX: structural
 estimates, <em>n</em> = 90</h2>
@@ -2795,10 +2651,8 @@ Groups 1-4
 <div id="table-x-structural-estimates-n-175" class="section level2" number="7.2">
 <h2><span class="header-section-number">7.2</span> Table X: structural
 estimates, <em>n</em> = 175</h2>
-<p>Each bin is 2,571 miles, and monthly increments now span up to four
-bins, so there are more transition parameters. Because a bin is about
-half as wide, θ<sub>11</sub> is about half its <em>n</em> = 90
-value.</p>
+<p>Bins are now about half as wide, so θ<sub>11</sub> is about half its
+<em>n</em> = 90 value and there are more transition parameters.</p>
 <pre class="r"><code>show_panel(compare_panel(fits, paper, 175, 0.9999), &quot;Panel A: &amp;beta; = 0.9999&quot;)</code></pre>
 <table class="table table-striped table-condensed" style="width: auto !important; margin-left: auto; margin-right: auto;">
 <caption>
@@ -3204,12 +3058,11 @@ Groups 1-4
 <div id="figure-3-estimated-replacement-probability" class="section level2" number="7.3">
 <h2><span class="header-section-number">7.3</span> Figure 3: estimated
 replacement probability</h2>
-<p>The curves are the model-implied P(replace | x) at the <em>n</em> =
-90 estimates. The points are the non-parametric hazard: the share of
-bus-months in each mileage bin in which the engine was replaced. Point
-size shows the number of observations in the bin.</p>
-<p>The paper’s figure does not state which sample it uses. We plot
-Groups 1–4; to plot another sample, change <code>fig_sample</code>.</p>
+<p>Lines are the model’s P(replace | x) at the <em>n</em> = 90
+estimates. Points are the share of bus-months replaced in each mileage
+bin (size = number of bus-months). The paper does not say which sample
+it plots; I use Groups 1–4 (change <code>fig_sample</code> for another
+one).</p>
 <pre class="r"><code>fig_sample &lt;- &quot;1-4&quot;
 miles_k &lt;- (0:89) * 5                          # bin lower bound, thousand miles
 curves &lt;- rbind(
@@ -3234,43 +3087,38 @@ ggplot(curves, aes(miles, prob)) +
   theme_minimal(base_size = 12) +
   theme(legend.position = &quot;bottom&quot;, legend.box = &quot;vertical&quot;)</code></pre>
 <p><img role="img" src="data:image/png;base64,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+JWH20O3N+6h8N56Z/19E4cBsFrsACgvopWHT1eMCULLjzjj7NoCIDAbqDfW8+18j238U2idJA2GDewls8MAWC1GADzz0sfV249v7atp/I0ra5+pA6pqZv+a1gCongeQfzb4oAHV8XQ5PAqoaZ2EECAYAIQQkigMAEIISRQGACGEJAoDgBBCEoUBQAghicIAIISQRGEAEEJIojAACCEkURgAhBCSKAwAQghJFAYAIYQkCgOAEEIShQFACCGJwgAghJBEYQAQQkiiMAAIISRRGACEEJIoDABCCEkUBgAhhCQKA4AQQhKFAUAIIYnCACCEkERhABBCSKIwAAghJFEYAIQQkigMAEIISRQGACGEJAoDgBBCEoUBQAghicIAIISQRGEAEEJIojAACCEkURgAhBCSKAwAQghJFAYAIYQkCgOAEEIShQFACCGJwgAghJBEYQAQQkiiMAAIISRRGACEEJIoDABCCEkUBgAhhCQKA4AQQhKFAUAIIYnCACCEkERhABBCSKIwAAghJFEYAIQQkigMAEIISRQGACGEJAoDgBBCEoUBQAghicIAIISQRGEAEEJIojAACCEkURgAhBCSKAwAQghJFAYAIYQkCgOAEEIShQFACCGJwgAghJBEYQAQQkiiMAAIISRRGACEEJIoDABCCEkUBgAhhCQKA4AQQhKFAUAIIYnCACCEkERhABBCSKIwAAghJFEYAIQQkigMAEIISRQGACGEJAoDgBBCEoUBQAghicIAIISQRGEAEEJIojAACCEkURgAhBCSKAwAQghJFAYAIYQkCgOAEEIShQFACCGJwgAghJBEYQAQQkiiMAAIISRRGACEEJIoDADi8Wh/792WP599Er3Eu89vNs+84b775Oqz96MX5S3D0/rk6iXpUkPM48r5rf3N5sV3ol9VFKbeu7bZtOqNw9n4gOsOp5sLn0Z8fKofjXTAACAeraXu/NbmeuwCjzYadxc/GqFChWrLabzCHsziyqP9/M3Lka+MpWqVp+pPRgmWMnkATPSjkQ4YAMSjtdQ9uRq9p55s9t7Ynv98s7livX3qvB6N87dHLH0Vc7iSLSZ7c3tvX7/Z/1VNYerR5kL8GUkLsgDowzQ/GumAAUA8Ri512Td0UTqxa8KEe/ypd7IxAnO4clJ02zzaV2/2f1VRmno0sgPTB8A0PxrpgAFAPEYudWUtcL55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" width="768" /></p>
-<p>Both models fit the data well below about 300,000 miles. Beyond that,
-the myopic model’s hazard rises much more steeply. A myopic manager only
-compares this month’s maintenance cost with RC, so a high θ<sub>11</sub>
-is needed to rationalize replacements. That makes the hazard explode at
-high mileage.</p>
+<p>Both models fit well below about 300,000 miles. Above that the myopic
+hazard rises much faster: a myopic manager only weighs this month’s cost
+against RC, so it needs a large θ<sub>11</sub> to explain the
+replacements.</p>
 </div>
 </div>
 <div id="replication-assessment" class="section level1" number="8">
 <h1><span class="header-section-number">8</span> Replication
 assessment</h1>
-<p><strong>Did it replicate as-is?</strong> The <em>numbers</em>
-replicate. The <em>code</em> did not run as-is: it needed the additional
-steps described in the GAUSS-to-R section above.</p>
+<p><strong>Did it replicate as-is?</strong> The numbers yes, the code
+no: it took the extra steps in Section 3.</p>
 <ul>
-<li><strong>Point estimates.</strong> RC, θ<sub>11</sub> and the
-transition probabilities match the published values to the reported
-precision in all 12 models. Log-likelihoods agree to within 0.03.</li>
-<li><strong>Standard errors.</strong> They match to two or three
-significant digits, with BHHH standard errors computed as in Rust’s
-code.</li>
-<li><strong>Myopia test.</strong> β = 0.9999 fits better in every
-sample. Myopia is rejected at the 5% level for Groups 1–3 and Groups
-1–4, and is marginal for Group 4 (p ≈ 0.05). This matches Rust’s Panel
-C.</li>
-<li><strong>Two typos in the published numbers.</strong> In both cases
-our estimate differs from the printed value only by a dropped or
-transposed digit:
+<li><strong>Estimates.</strong> RC, θ<sub>11</sub> and the transition
+probabilities match the published values in all 12 models;
+log-likelihoods are within 0.03.</li>
+<li><strong>Standard errors.</strong> Match to two or three significant
+digits.</li>
+<li><strong>Myopia test.</strong> β = 0.9999 fits better everywhere.
+Myopia is rejected at 5% for Groups 1–3 and 1–4 and is borderline for
+Group 4 (p ≈ 0.05), as in Rust’s Panel C.</li>
+<li><strong>Two typos in the published numbers</strong>, each a dropped
+or swapped digit:
 <ul>
-<li>Table IX, Group 4, β = 0: we get RC = 7.6358. Ferrall (2023)
-transcribes it as 7.6538, while <code>econirl</code> uses 7.6358.</li>
-<li>Table X, Group 4, β = 0.9999: Rust prints RC = 10.896, and we get
+<li>Table IX, Group 4, β = 0: I get RC = 7.6358. Ferrall (2023) has
+7.6538; <code>econirl</code> uses 7.6358.</li>
+<li>Table X, Group 4, β = 0.9999: Rust prints RC = 10.896; I get
 10.0896.</li>
 </ul></li>
-<li><strong>Remaining caveat.</strong> Matching the paper requires
-reproducing Rust’s <code>ceiling</code> discretization, which Ferrall
-(2023) argues is a coding slip. To check robustness, use
-<code>load_bus_data(..., rounding = &quot;floor&quot;)</code>.</li>
+<li><strong>Caveat.</strong> Matching the paper needs Rust’s
+<code>ceiling</code> rounding, which Ferrall (2023) calls a coding slip.
+<code>load_bus_data(..., rounding = &quot;floor&quot;)</code> gives the robustness
+check.</li>
 </ul>
 </div>
 <div id="references" class="section level1" number="9">
@@ -3325,15 +3173,15 @@ information</h1>
 ##  [5] xml2_1.3.6         lattice_0.22-5     stringi_1.8.3      hms_1.1.3         
 ##  [9] digest_0.6.34      magrittr_2.0.3     timechange_0.3.0   evaluate_0.23     
 ## [13] grid_4.3.3         RColorBrewer_1.1-3 fastmap_1.1.1      jsonlite_1.8.8    
-## [17] fansi_1.0.6        viridisLite_0.4.2  scales_1.4.0       codetools_0.2-19  
-## [21] jquerylib_0.1.4    cli_3.6.2          rlang_1.1.3        withr_3.0.0       
-## [25] cachem_1.0.8       yaml_2.3.8         tools_4.3.3        tzdb_0.4.0        
-## [29] pacman_0.5.1       vctrs_0.6.5        R6_2.5.1           zoo_1.8-12        
-## [33] lifecycle_1.0.4    pkgconfig_2.0.3    pillar_1.9.0       bslib_0.6.1       
-## [37] gtable_0.3.6       glue_1.7.0         systemfonts_1.2.2  highr_0.10        
-## [41] xfun_0.52          tidyselect_1.2.0   rstudioapi_0.15.0  knitr_1.45        
-## [45] farver_2.1.1       htmltools_0.5.7    labeling_0.4.3     rmarkdown_2.26    
-## [49] svglite_2.1.3      compiler_4.3.3     S7_0.2.2</code></pre>
+## [17] fansi_1.0.6        viridisLite_0.4.2  scales_1.4.0       jquerylib_0.1.4   
+## [21] cli_3.6.2          rlang_1.1.3        withr_3.0.0        cachem_1.0.8      
+## [25] yaml_2.3.8         tools_4.3.3        tzdb_0.4.0         pacman_0.5.1      
+## [29] vctrs_0.6.5        R6_2.5.1           zoo_1.8-12         lifecycle_1.0.4   
+## [33] pkgconfig_2.0.3    pillar_1.9.0       bslib_0.6.1        gtable_0.3.6      
+## [37] glue_1.7.0         systemfonts_1.2.2  highr_0.10         xfun_0.52         
+## [41] tidyselect_1.2.0   rstudioapi_0.15.0  knitr_1.45         farver_2.1.1      
+## [45] htmltools_0.5.7    labeling_0.4.3     rmarkdown_2.26     svglite_2.1.3     
+## [49] compiler_4.3.3     S7_0.2.2</code></pre>
 </div>
 
 

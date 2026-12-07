@@ -1,11 +1,5 @@
 # nfxp.R
 # Rust (1987) nested fixed point (NFXP) estimator.
-#
-# Each month the manager keeps (i = 0) or replaces (i = 1) the engine:
-#   u(x, keep)    = -c(x),          c(x) = 0.001 * theta1 * (x - 1)
-#   u(x, replace) = -RC - c(1)      (mileage goes back to state 1)
-# plus extreme value shocks. If kept, mileage moves up j bins with prob p[j + 1].
-#
 # inner loop: solve EV = T(EV) (contraction steps, then Newton-Kantorovich)
 # outer loop: maximize the likelihood with BHHH (maxLik package)
 # Based on Rust's GAUSS code (CONTRACT.G, E.G, FFXP.G, EVAL.G).
@@ -13,8 +7,6 @@
 pacman::p_load(maxLik)
 
 ## ---- transition ----
-# n x n transition matrix when the engine is kept.
-# The last state n is absorbing, so anything past n stays at n.
 transition_matrix <- function(p, n) {
   P <- matrix(0, n, n)
   for (i in 1:n) {
@@ -67,10 +59,6 @@ solve_ev <- function(cost, RC, beta, P, ev = rep(0, nrow(P)), tol = 1e-12) {
 }
 
 ## ---- loglik ----
-# Log-likelihood of every observation (BHHH in maxLik needs one value per obs).
-#   full = FALSE: partial likelihood, theta = (RC, theta1), p fixed at p_fixed
-#   full = TRUE : full likelihood, theta = (RC, theta1, p0, p1, ...)
-#   (maxLik does not allow an argument called beta here, so it is called discount)
 nfxp_loglik <- function(theta, data, n_states, discount, p_fixed, full = FALSE) {
   if (full) {
     p <- theta[-(1:2)]
